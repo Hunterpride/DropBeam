@@ -1,0 +1,8 @@
+target/
+.git/
+.gitignore
+.dockerignore
+Dockerfile
+README.md
+*.log
+*.bak

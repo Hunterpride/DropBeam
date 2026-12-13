@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DropBeam — P2P Encrypted File & Clipboard Transfer</title>
+<meta name="description" content="DropBeam moves files and clipboard snippets peer-to-peer over an encrypted WebRTC data channel. Nothing is stored on a server." />
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/icon-192.png" />
+<meta name="theme-color" content="#020617" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="DropBeam" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          display: ['"Space Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  html { color-scheme: dark; }
+  body {
+    background-image:
+      radial-gradient(900px 500px at 12% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
+      radial-gradient(800px 480px at 92% 4%, rgba(34, 211, 238, 0.12), transparent 62%),
+      linear-gradient(to bottom, rgba(2, 6, 23, 0), rgba(2, 6, 23, 0.85));
+    background-attachment: fixed;
+  }
+  .grid-lines::before {
+    content: "";
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      linear-gradient(rgba(148,163,184,0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148,163,184,0.055) 1px, transparent 1px);
+    background-size: 46px 46px;
+    mask-image: radial-gradient(ellipse at 50% 0%, #000 20%, transparent 78%);
+  }
+  .glass { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(16px); }
+  .beam-glow { box-shadow: 0 0 0 1px rgba(16,185,129,.25), 0 18px 60px -24px rgba(16,185,129,.55); }
+  .scan-line { background: linear-gradient(90deg, transparent, rgba(52,211,153,.9), transparent); }
+  @keyframes beamPulse { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
+  .pulse-dot { animation: beamPulse 1.6s ease-in-out infinite; }
+  @keyframes riseIn { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: translateY(0) } }
+  .rise { animation: riseIn .35s ease-out both; }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: #334155; }
+  input[type="text"], input[type="number"], textarea { font-family: 'JetBrains Mono', monospace; }
+</style>
+</head>
+<body class="grid-lines min-h-screen bg-slate-950 text-slate-200 antialiased">
+<div class="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-4 pb-16">
+
+  <!-- ══════════ HEADER ══════════ -->
+  <header class="sticky top-0 z-30 -mx-4 mb-6 border-b border-slate-800/70 bg-slate-950/75 px-4 py-3 backdrop-blur-xl">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3">
+      <div class="flex items-center gap-3">
+        <div class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 text-slate-950 shadow-lg shadow-emerald-500/25">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5">
+            <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M4 20h16" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display text-lg font-bold tracking-tight text-white">DropBeam</h1>
+          <p class="text-[10px] font-medium uppercase tracking-[0.22em] text-slate-500">Encrypted peer-to-peer beam</p>
+        </div>
+      </div>
+
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <label class="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-1.5">
+          <span class="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Identity</span>
+          <input id="username" type="text" maxlength="40" spellcheck="false" autocomplete="off"
+                 class="w-36 bg-transparent font-mono text-sm font-semibold text-emerald-300 outline-none sm:w-44" />
+        </label>
+        <span id="netBadgeHeader" class="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-[11px] font-semibold text-slate-400">
+          <span class="h-1.5 w-1.5 rounded-full bg-slate-600"></span><span id="netBadgeHeaderText">Network: idle</span>
+        </span>
+        <span id="wakeIndicator" class="hidden items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-200">
+          <span class="h-1.5 w-1.5 rounded-full bg-amber-400 pulse-dot"></span><span id="wakeText">Waking up signaling server…</span>
+        </span>
+        <button id="installBtn" type="button"
+                class="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:bg-slate-800">
+          <span aria-hidden="true">📲</span><span id="installLabel">Install App</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ══════════ LOBBY ══════════ -->
+  <section id="lobby" class="rise flex-1">
+    <div class="mx-auto max-w-3xl text-center">
+      <h2 class="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">Beam a file, directly.</h2>
+      <p class="mt-3 text-sm leading-relaxed text-slate-400">
+        DropBeam opens an encrypted <span class="text-emerald-300">RTCDataChannel</span> between two browsers.
+        Files and clipboard snippets travel peer-to-peer — the server only carries the handshake.
+      </p>
+    </div>
+
+    <div class="mx-auto mt-8 grid max-w-4xl gap-4 md:grid-cols-2">
+      <!-- Create -->
+      <div class="glass beam-glow rounded-2xl border border-slate-800 p-6">
+        <div class="mb-4 flex items-center gap-3">
+          <div class="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/15 text-emerald-300">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+          </div>
+          <div>
+            <h3 class="font-display text-base font-semibold text-white">Create a room</h3>
+            <p class="text-xs text-slate-500">Generates a 4-digit code + QR invite</p>
+          </div>
+        </div>
+        <button id="createRoomBtn" class="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-3 font-display text-sm font-bold text-slate-950 transition hover:brightness-110 active:scale-[.99]">
+          Create Room
+        </button>
+      </div>
+
+      <!-- Join -->
+      <div class="glass rounded-2xl border border-slate-800 p-6">
+        <div class="mb-4 flex items-center gap-3">
+          <div class="grid h-9 w-9 place-items-center rounded-lg bg-cyan-500/15 text-cyan-300">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div>
+            <h3 class="font-display text-base font-semibold text-white">Join a room</h3>
+            <p class="text-xs text-slate-500">Enter the code your peer shared</p>
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <input id="joinCode" type="text" inputmode="numeric" maxlength="4" placeholder="0000"
+                 class="w-full rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-3 text-center font-mono text-xl font-bold tracking-[0.5em] text-white outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" />
+          <button id="joinRoomBtn" class="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-5 py-3 font-display text-sm font-bold text-cyan-200 transition hover:bg-cyan-500/20 active:scale-[.99]">
+            Join
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- How it works -->
+    <div class="mx-auto mt-6 grid max-w-4xl gap-3 sm:grid-cols-3">
+      <div class="rounded-xl border border-slate-800/80 bg-slate-900/40 p-4">
+        <p class="font-mono text-[11px] text-emerald-400">01</p>
+        <p class="mt-1 text-sm font-semibold text-slate-200">DTLS-SRTP encrypted</p>
+        <p class="mt-1 text-xs leading-relaxed text-slate-500">Media and data channels are encrypted by the browser stack. The server never sees a payload.</p>
+      </div>
+      <div class="rounded-xl border border-slate-800/80 bg-slate-900/40 p-4">
+        <p class="font-mono text-[11px] text-cyan-400">02</p>
+        <p class="mt-1 text-sm font-semibold text-slate-200">Accept / decline handshake</p>
+        <p class="mt-1 text-xs leading-relaxed text-slate-500">The receiver sees who is sending, from where, and decides before a single byte flies.</p>
+      </div>
+      <div class="rounded-xl border border-slate-800/80 bg-slate-900/40 p-4">
+        <p class="font-mono text-[11px] text-emerald-400">03</p>
+        <p class="mt-1 text-sm font-semibold text-slate-200">Streams at 64 KB</p>
+        <p class="mt-1 text-xs leading-relaxed text-slate-500">Chunked with backpressure, so a 500 MB+ package moves without exhausting memory.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ ROOM ══════════ -->
+  <section id="room" class="rise hidden flex-1">
+    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+
+      <!-- LEFT COLUMN -->
+      <div class="flex flex-col gap-4">
+        <!-- Room card -->
+        <div class="glass rounded-2xl border border-slate-800 p-5">
+          <div class="flex flex-wrap items-start gap-4">
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <span class="h-2 w-2 rounded-full bg-emerald-400 pulse-dot"></span>
+                <span id="statusText" class="text-sm font-semibold text-slate-200">Connecting…</span>
+              </div>
+              <p class="mt-3 text-[11px] uppercase tracking-[0.2em] text-slate-500">Room code</p>
+              <p id="roomCodeDisplay" class="font-mono text-5xl font-bold tracking-[0.18em] text-white">----</p>
+
+              <div class="mt-3 flex flex-wrap items-center gap-2">
+                <span class="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1 font-mono text-[11px] text-slate-400" id="peerNameChip">Peer: waiting…</span>
+                <span class="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1 font-mono text-[11px] text-slate-400" id="fingerprintChip">Fingerprint: —</span>
+              </div>
+
+              <div class="mt-4 flex flex-wrap gap-2">
+                <button id="copyLinkBtn" class="rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700">Copy invite link</button>
+                <button id="leaveRoomBtn" class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20">Leave room</button>
+              </div>
+              <p id="roomLinkText" class="mt-2 break-all font-mono text-[11px] text-slate-600"></p>
+            </div>
+
+            <div class="shrink-0 rounded-xl border border-slate-800 bg-white p-2">
+              <div id="qrHolder" class="grid h-[168px] w-[168px] place-items-center text-[10px] text-slate-500">QR</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drop zone -->
+        <div id="dropzone" class="glass group rounded-2xl border-2 border-dashed border-slate-700 p-8 text-center transition hover:border-emerald-500/60 hover:bg-slate-900/60">
+          <input id="fileInput" type="file" class="hidden" />
+          <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-300 transition group-hover:scale-105">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-7 w-7"><path d="M12 16V4m0 0L7 9m5-5 5 5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round"/></svg>
+          </div>
+          <p class="mt-4 font-display text-base font-semibold text-white">Drop a package here</p>
+          <p class="mt-1 text-xs text-slate-500">or click to browse — nothing is sent until the receiver accepts</p>
+          <button id="browseBtn" class="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/20">Choose File</button>
+        </div>
+
+        <!-- Progress -->
+        <div id="progressPanel" class="glass hidden rounded-2xl border border-slate-800 p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p id="progressTitle" class="truncate font-display text-sm font-semibold text-white">package.bin</p>
+              <p id="progressSub" class="mt-0.5 text-[11px] text-slate-500">Preparing…</p>
+            </div>
+            <span id="progressPct" class="font-mono text-sm font-bold text-emerald-300">0%</span>
+          </div>
+          <div class="mt-3 h-2 overflow-hidden rounded-full bg-slate-800">
+            <div id="progressBar" class="h-full w-0 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-[width] duration-200"></div>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-slate-400">
+            <span id="progressBytes">0 B / 0 B</span>
+            <span id="progressSpeed">— MB/s</span>
+            <span id="progressEta">ETA —</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div class="flex flex-col gap-4">
+        <!-- Clipboard beam -->
+        <div class="glass rounded-2xl border border-slate-800 p-5">
+          <div class="flex items-center gap-3">
+            <div class="grid h-9 w-9 place-items-center rounded-lg bg-cyan-500/15 text-cyan-300">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" stroke-linecap="round"/></svg>
+            </div>
+            <div>
+              <h3 class="font-display text-base font-semibold text-white">Quick Clipboard Beam</h3>
+              <p class="text-xs text-slate-500">Text lands on the other device with one-click copy</p>
+            </div>
+          </div>
+          <textarea id="clipboardInput" rows="3" spellcheck="false"
+                    class="mt-4 w-full resize-none rounded-xl border border-slate-700 bg-slate-950/70 px-3.5 py-3 text-sm text-slate-200 outline-none transition placeholder:text-slate-600 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
+                    placeholder="Paste a snippet, command, or link…"></textarea>
+          <button id="beamTextBtn" class="mt-3 w-full rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-2.5 font-display text-sm font-bold text-cyan-200 transition hover:bg-cyan-500/20 active:scale-[.99]">
+            Beam Text
+          </button>
+        </div>
+
+        <!-- Inbox -->
+        <div class="glass rounded-2xl border border-slate-800 p-5">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display text-base font-semibold text-white">Inbound snippets</h3>
+            <span id="clipCount" class="rounded-full border border-slate-800 bg-slate-950/60 px-2 py-0.5 font-mono text-[11px] text-slate-500">0</span>
+          </div>
+          <div id="clipboardInbox" class="mt-3 flex max-h-64 flex-col gap-2 overflow-y-auto pr-1">
+            <p class="rounded-xl border border-dashed border-slate-800 px-3 py-6 text-center text-xs text-slate-600">No snippets received yet.</p>
+          </div>
+        </div>
+
+        <!-- Activity -->
+        <div class="glass rounded-2xl border border-slate-800 p-5">
+          <h3 class="font-display text-base font-semibold text-white">Activity</h3>
+          <div id="activityLog" class="mt-3 flex max-h-56 flex-col gap-1 overflow-y-auto pr-1 font-mono text-[11px] text-slate-500"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ══════════ OFFER MODAL ══════════ -->
+<div id="offerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+  <div class="rise w-full max-w-lg rounded-2xl border border-amber-500/40 bg-slate-900/95 p-6 shadow-2xl shadow-amber-500/10">
+    <div class="flex items-start gap-3">
+      <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-300">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6"><path d="M12 9v4m0 4h.01M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div>
+        <h2 class="font-display text-lg font-bold text-white">Incoming Package</h2>
+        <p class="mt-0.5 text-xs text-slate-400">A peer wants to send you a file. Review before accepting.</p>
+      </div>
+    </div>
+
+    <div id="modalNetBadge" class="mt-4 inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-950/60 px-3 py-1.5 text-xs font-semibold text-slate-400">
+      <span class="h-1.5 w-1.5 rounded-full bg-slate-600"></span><span id="modalNetText">Network: checking…</span>
+    </div>
+
+    <dl class="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2">
+      <div>
+        <dt class="text-[10px] uppercase tracking-widest text-slate-500">Sender</dt>
+        <dd id="offerSender" class="mt-0.5 font-mono text-sm text-emerald-300">—</dd>
+      </div>
+      <div>
+        <dt class="text-[10px] uppercase tracking-widest text-slate-500">Device</dt>
+        <dd id="offerDevice" class="mt-0.5 font-mono text-sm text-slate-200">—</dd>
+      </div>
+      <div>
+        <dt class="text-[10px] uppercase tracking-widest text-slate-500">File</dt>
+        <dd id="offerFileName" class="mt-0.5 truncate font-mono text-sm text-slate-200">—</dd>
+      </div>
+      <div>
+        <dt class="text-[10px] uppercase tracking-widest text-slate-500">Size</dt>
+        <dd id="offerFileSize" class="mt-0.5 font-mono text-sm text-slate-200">—</dd>
+      </div>
+      <div class="sm:col-span-2">
+        <dt class="text-[10px] uppercase tracking-widest text-slate-500">Verification fingerprint (must match sender)</dt>
+        <dd id="offerFingerprint" class="mt-1 font-mono text-xl tracking-[0.2em] text-cyan-300">— — — —</dd>
+      </div>
+    </dl>
+
+    <div class="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
+      <button id="acceptBtn" class="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-3 font-display text-sm font-bold text-slate-950 transition hover:brightness-110 active:scale-[.99]">
+        Collect Package
+      </button>
+      <button id="declineBtn" class="flex-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 font-display text-sm font-bold text-rose-200 transition hover:bg-rose-500/20 active:scale-[.99]">
+        Decline
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Toasts -->
+<div id="toasts" class="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ─────────────────────────── constants ─────────────────────────── */
+  const CHUNK_SIZE = 65536;          // 64 KB per data-channel message
+  const HIGH_WATER = 8 * 1024 * 1024; // pause sending above 8 MB queued
+  const LOW_WATER  = 1 * 1024 * 1024; // resume below 1 MB queued
+  const STUN_URL   = 'stun:stun.l.google.com:19302';
+  const MAX_RECONNECT_ATTEMPTS = 6;   // survives a free-tier cold start
+
+  const EMOJIS = ['🦊','🐼','🦉','🐺','🦅','🐙','🦈','🐝','🦄','🐳','🦁','🐨','🐵','🦖','🐢','🦋','🐬','🦩','🐿️','🦦','🐲','🦩','🦜','🐰','🐻','🐯','🐹','🐮','🦃','🐧','🦢','🦕'];
+
+  const NAME_ADJ = ['Cyber','Neon','Quantum','Phantom','Vector','Shadow','Hyper','Glitch','Zero','Nova','Turbo','Echo','Void','Lunar','Solar','Iron'];
+  const NAME_NOUN = ['Falcon','Viper','Owl','Raven','Lynx','Koi','Drift','Wolf','Fox','Panda','Tiger','Hawk','Moth','Crab','Otter','Comet'];
+
+  const $ = (id) => document.getElementById(id);
+
+  /* ─────────────────────────── state ─────────────────────────── */
+  const state = {
+    username: 'Anonymous',
+    room: null,
+    ws: null,
+    reconnectTimer: null,
+    reconnectAttempts: 0,
+    deferredInstall: null,
+    pc: null,
+    dc: null,
+    isOfferer: false,
+    pendingCandidates: [],
+    fingerprint: '',
+    netType: 'unknown',      // 'local' | 'external'
+    netTimer: null,
+    progressTimer: null,
+    pendingOffer: null,
+    transfer: {
+      active: false, mode: null, file: null, fileName: '', total: 0,
+      sent: 0, received: 0, speed: 0, startedAt: 0, lastTick: 0, lastBytes: 0,
+      chunks: [], stream: null, fileHandle: null, writeChain: Promise.resolve(), finalized: false,
+    },
+  };
+
+  /* ─────────────────────────── helpers ─────────────────────────── */
+  function randomUsername() {
+    const a = NAME_ADJ[Math.floor(Math.random() * NAME_ADJ.length)];
+    const n = NAME_NOUN[Math.floor(Math.random() * NAME_NOUN.length)];
+    return `${a}-${n}`;
+  }
+
+  function humanSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return '—';
+    if (bytes < 1024) return `${bytes} B`;
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    let value = bytes / 1024;
+    let i = 0;
+    while (value >= 1024 && i < units.length - 1) { value /= 1024; i += 1; }
+    const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+    return `${value.toFixed(digits)} ${units[i]}`;
+  }
+
+  function humanSpeed(bytesPerSecond) {
+    if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return '0.00 MB/s';
+    return `${(bytesPerSecond / (1024 * 1024)).toFixed(2)} MB/s`;
+  }
+
+  function deviceInfo() {
+    const ua = navigator.userAgent || '';
+    let os = 'Unknown OS';
+    if (/Windows NT/i.test(ua)) os = 'Windows';
+    else if (/Android/i.test(ua)) os = 'Android';
+    else if (/(iPhone|iPad|iPod)/i.test(ua)) os = 'iOS';
+    else if (/Mac OS X/i.test(ua)) os = 'macOS';
+    else if (/CrOS/i.test(ua)) os = 'ChromeOS';
+    else if (/Linux/i.test(ua)) os = 'Linux';
+
+    let browser = 'Browser';
+    if (/Edg\//i.test(ua)) browser = 'Edge';
+    else if (/OPR\//i.test(ua)) browser = 'Opera';
+    else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+    else if (/Chrome\//i.test(ua)) browser = 'Chrome';
+    else if (/Safari\//i.test(ua)) browser = 'Safari';
+
+    const platform = navigator.platform ? ` · ${navigator.platform}` : '';
+    return `${os}${platform} · ${browser}`;
+  }
+
+  /* Deterministic 128-bit hash — same code on every browser, no secure-context
+     requirement (crypto.subtle is unavailable on plain-http LAN origins). */
+  function cyrb128(str) {
+    let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
+    for (let i = 0; i < str.length; i += 1) {
+      const k = str.charCodeAt(i);
+      h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
+      h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+      h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
+      h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+    }
+    h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
+    h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+    h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
+    h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+    return [
+      (h1 ^ h2 ^ h3 ^ h4) >>> 0,
+      (h2 ^ h1) >>> 0,
+      (h3 ^ h1) >>> 0,
+      (h4 ^ h1) >>> 0,
+    ];
+  }
+
+  function fingerprintFor(room, sdp) {
+    const hash = cyrb128(`${room}|${sdp}`);
+    return hash.map((n) => EMOJIS[n % EMOJIS.length]).join(' ');
+  }
+
+  /* ─────────────────────────── UI plumbing ─────────────────────────── */
+  function toast(message, kind = 'info') {
+    const palette = {
+      info: 'border-slate-700 bg-slate-900/95 text-slate-200',
+      ok: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200',
+      warn: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
+      error: 'border-rose-500/40 bg-rose-500/10 text-rose-200',
+    };
+    const el = document.createElement('div');
+    el.className = `rise pointer-events-auto rounded-xl border px-4 py-3 text-sm font-medium shadow-xl backdrop-blur ${palette[kind] || palette.info}`;
+    el.textContent = message;
+    $('toasts').appendChild(el);
+    setTimeout(() => {
+      el.style.transition = 'opacity .25s, transform .25s';
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(6px)';
+      setTimeout(() => el.remove(), 260);
+    }, 4200);
+  }
+
+  function log(message) {
+    const el = document.createElement('div');
+    el.textContent = `· ${message}`;
+    el.className = 'rounded-lg bg-slate-950/50 px-2 py-1';
+    $('activityLog').prepend(el);
+    while ($('activityLog').childElementCount > 60) $('activityLog').lastElementChild.remove();
+  }
+
+  function setStatus(text, kind = 'wait') {
+    $('statusText').textContent = text;
+    const dot = document.querySelector('#statusText').previousElementSibling;
+    const colors = { wait: 'bg-amber-400', ok: 'bg-emerald-400', error: 'bg-rose-400' };
+    dot.className = `h-2 w-2 rounded-full pulse-dot ${colors[kind] || colors.wait}`;
+  }
+
+  function setNetworkType(type) {
+    state.netType = type;
+    const local = type === 'local';
+    const external = type === 'external';
+
+    const header = $('netBadgeHeader');
+    const headerText = $('netBadgeHeaderText');
+    const modal = $('modalNetBadge');
+    const modalText = $('modalNetText');
+
+    if (local) {
+      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-300';
+      headerText.textContent = 'Same Local Wi-Fi';
+      header.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400';
+    } else if (external) {
+      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-300';
+      headerText.textContent = '⚠️ External Network';
+      header.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
+    } else {
+      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-[11px] font-semibold text-slate-400';
+      headerText.textContent = 'Network: idle';
+      header.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-slate-600';
+    }
+
+    if (local) {
+      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300';
+      modalText.textContent = 'Same Local Wi-Fi';
+      modal.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400';
+    } else if (external) {
+      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300';
+      modalText.textContent = '⚠️ External Network';
+      modal.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
+    } else {
+      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-950/60 px-3 py-1.5 text-xs font-semibold text-slate-400';
+      modalText.textContent = 'Network: checking…';
+      modal.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-slate-600';
+    }
+  }
+
+  function paintFingerprint() {
+    const value = state.fingerprint || '— — — —';
+    $('fingerprintChip').textContent = `Fingerprint: ${value}`;
+    $('offerFingerprint').textContent = value;
+  }
+
+  /* ─────────────────────────── signaling ─────────────────────────── */
+  function sendSignal(payload) {
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      state.ws.send(JSON.stringify(payload));
+      return true;
+    }
+    return false;
+  }
+
+  /* Free-tier cold starts can take tens of seconds — say so while the socket wakes. */
+  function showWakeIndicator(detail) {
+    $('wakeIndicator').classList.remove('hidden');
+    $('wakeIndicator').classList.add('inline-flex');
+    $('wakeText').textContent = detail || 'Waking up signaling server…';
+  }
+
+  function hideWakeIndicator() {
+    $('wakeIndicator').classList.add('hidden');
+    $('wakeIndicator').classList.remove('inline-flex');
+  }
+
+  function openSignaling(code, attempt = 0) {
+    closeSignaling();
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url = `${proto}//${location.host}/ws?room=${encodeURIComponent(code)}&name=${encodeURIComponent(state.username)}`;
+    const ws = new WebSocket(url);
+    state.ws = ws;
+    state.reconnectAttempts = attempt;
+    showWakeIndicator(attempt > 0 ? `Waking up signaling server… (attempt ${attempt + 1})` : 'Waking up signaling server…');
+    setStatus(attempt > 0 ? 'Reconnecting to room…' : 'Connecting to room…', 'wait');
+
+    ws.onopen = () => {
+      hideWakeIndicator();
+      setStatus('Waiting for the other peer…', 'wait');
+      log(`Signed in to room ${code}`);
+    };
+    ws.onmessage = (event) => {
+      let message;
+      try { message = JSON.parse(event.data); } catch { return; }
+      handleSignal(message);
+    };
+    ws.onerror = () => { setStatus('Signaling connection error', 'error'); };
+    ws.onclose = () => {
+      if (state.ws !== ws) return;
+      state.ws = null;
+      if (state.room === code && attempt < MAX_RECONNECT_ATTEMPTS) {
+        const delay = Math.min(1000 * 2 ** attempt, 8000);
+        showWakeIndicator(`Waking up signaling server… (attempt ${attempt + 2})`);
+        setStatus('Reconnecting…', 'wait');
+        state.reconnectTimer = setTimeout(() => openSignaling(code, attempt + 1), delay);
+      } else {
+        hideWakeIndicator();
+        setStatus('Signaling closed', 'error');
+        resetPeer();
+      }
+    };
+  }
+
+  function closeSignaling() {
+    if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
+    if (state.ws) {
+      const ws = state.ws;
+      state.ws = null;
+      try { ws.close(); } catch { /* already closed */ }
+    }
+    hideWakeIndicator();
+  }
+
+  function handleSignal(message) {
+    switch (message.type) {
+      case 'PEER_JOINED':
+        if (state.pc) return;           // already paired
+        log(`${message.peerName || 'A peer'} joined`);
+        startOffer();
+        break;
+      case 'OFFER':
+        handleOffer(message);
+        break;
+      case 'ANSWER':
+        handleAnswer(message);
+        break;
+      case 'ICE_CANDIDATE':
+        handleRemoteCandidate(message.candidate);
+        break;
+      case 'PEER_LEFT':
+        log(`${message.peerName || 'The peer'} left the room`);
+        toast('The other peer left the room.', 'warn');
+        resetPeer();
+        break;
+      case 'ROOM_FULL':
+        showRoomFull();
+        break;
+      case 'ERROR':
+        toast(message.message || 'Server error.', 'error');
+        break;
+      default:
+        break;
+    }
+  }
+
+  function showRoomFull() {
+    setStatus('Room is full (2 peers max)', 'error');
+    toast('That room already has two peers. Create a new room to try again.', 'error');
+    $('room').classList.add('hidden');
+    $('lobby').classList.remove('hidden');
+    closeSignaling();
+  }
+
+  /* ─────────────────────────── WebRTC ─────────────────────────── */
+  function createPeerConnection() {
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN_URL }] });
+    state.pc = pc;
+
+    pc.onicecandidate = (event) => {
+      if (!event.candidate) return;
+      const candidate = event.candidate.toJSON ? event.candidate.toJSON() : event.candidate;
+      sendSignal({ type: 'ICE_CANDIDATE', candidate });
+    };
+    pc.oniceconnectionstatechange = () => { updateConnectionStatus(); inspectNetwork(); };
+    pc.onconnectionstatechange = () => {
+      updateConnectionStatus();
+      if (pc.connectionState === 'connected') {
+        setStatus('Encrypted channel live', 'ok');
+        inspectNetwork();
+        startNetworkMonitor();
+      }
+    };
+    pc.ondatachannel = (event) => { attachDataChannel(event.channel); };
+    return pc;
+  }
+
+  async function startOffer() {
+    if (state.pc) return;
+    const pc = createPeerConnection();
+    state.isOfferer = true;
+    attachDataChannel(pc.createDataChannel('dropbeam', { ordered: true }));
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      const sdp = pc.localDescription.sdp;
+      state.fingerprint = fingerprintFor(state.room, sdp);
+      paintFingerprint();
+      sendSignal({ type: 'OFFER', sdp, name: state.username });
+    } catch (err) {
+      console.error(err);
+      toast('Could not create the offer.', 'error');
+    }
+  }
+
+  async function handleOffer(message) {
+    if (state.pc && state.isOfferer) return;   // glare guard
+    const pc = createPeerConnection();
+    state.isOfferer = false;
+    state.peerName = message.name || 'Remote peer';
+    $('peerNameChip').textContent = `Peer: ${state.peerName}`;
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: message.sdp });
+      state.fingerprint = fingerprintFor(state.room, message.sdp);
+      paintFingerprint();
+      await flushCandidates();
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      sendSignal({ type: 'ANSWER', sdp: pc.localDescription.sdp, name: state.username });
+    } catch (err) {
+      console.error(err);
+      toast('Could not answer the offer.', 'error');
+    }
+  }
+
+  async function handleAnswer(message) {
+    const pc = state.pc;
+    if (!pc) return;
+    try {
+      await pc.setRemoteDescription({ type: 'answer', sdp: message.sdp });
+      await flushCandidates();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  async function handleRemoteCandidate(candidate) {
+    if (!candidate) return;
+    if (!state.pc || !state.pc.remoteDescription) {
+      state.pendingCandidates.push(candidate);
+      return;
+    }
+    try { await state.pc.addIceCandidate(candidate); } catch (err) { console.warn(err); }
+  }
+
+  async function flushCandidates() {
+    const queued = state.pendingCandidates.splice(0, state.pendingCandidates.length);
+    for (const candidate of queued) {
+      try { await state.pc.addIceCandidate(candidate); } catch (err) { console.warn(err); }
+    }
+  }
+
+  function updateConnectionStatus() {
+    const pc = state.pc;
+    if (!pc) return;
+    if (pc.connectionState === 'connected') setStatus('Encrypted channel live', 'ok');
+    else if (pc.connectionState === 'connecting') setStatus('Negotiating peer connection…', 'wait');
+    else if (pc.connectionState === 'failed') { setStatus('Connection failed', 'error'); toast('Peer connection failed.', 'error'); }
+    else if (pc.connectionState === 'disconnected') setStatus('Peer disconnected', 'error');
+  }
+
+  async function inspectNetwork() {
+    const pc = state.pc;
+    if (!pc) return;
+    let report;
+    try { report = await pc.getStats(); } catch { return; }
+
+    let pair = null;
+    report.forEach((entry) => {
+      if (entry.type === 'transport' && entry.selectedCandidatePairId) {
+        const selected = report.get(entry.selectedCandidatePairId);
+        if (selected) pair = selected;
+      }
+    });
+    if (!pair) {
+      report.forEach((entry) => {
+        if (entry.type === 'candidate-pair' && (entry.selected || (entry.state === 'succeeded' && entry.nominated))) {
+          if (!pair || (entry.priority || 0) > (pair.priority || 0)) pair = entry;
+        }
+      });
+    }
+
+    let localType = null;
+    let remoteType = null;
+    if (pair) {
+      const local = pair.localCandidateId ? report.get(pair.localCandidateId) : null;
+      const remote = pair.remoteCandidateId ? report.get(pair.remoteCandidateId) : null;
+      if (local) localType = local.candidateType;
+      if (remote) remoteType = remote.candidateType;
+    }
+
+    // The *remote* candidate tells us how the peer was reached: a host (or
+    // peer-reflexive) remote address means a direct local path, while srflx/relay
+    // means the traffic crossed NAT/STUN/TURN. The local candidate type alone
+    // cannot answer this — it is 'host' on both sides of an internet connection.
+    let kind;
+    if (remoteType === 'host' || remoteType === 'prflx') kind = 'local';
+    else if (remoteType === 'srflx' || remoteType === 'relay') kind = 'external';
+    else kind = localType === 'host' ? 'local' : 'external';
+
+    const previous = state.netType;
+    setNetworkType(kind);
+    if (previous !== kind && (localType || remoteType)) {
+      log(`Path: local=${localType || '?'} → remote=${remoteType || '?'}`);
+    }
+  }
+
+  function startNetworkMonitor() {
+    stopNetworkMonitor();
+    state.netTimer = setInterval(inspectNetwork, 2500);
+  }
+
+  function stopNetworkMonitor() {
+    if (state.netTimer) { clearInterval(state.netTimer); state.netTimer = null; }
+  }
+
+  /* ─────────────────────────── data channel ─────────────────────────── */
+  function attachDataChannel(channel) {
+    state.dc = channel;
+    channel.binaryType = 'arraybuffer';
+    channel.onopen = () => {
+      setStatus('Encrypted channel live', 'ok');
+      $('dropzone').classList.remove('opacity-40', 'pointer-events-none');
+      inspectNetwork();
+      startNetworkMonitor();
+      log('Data channel open');
+    };
+    channel.onclose = () => { setStatus('Peer channel closed', 'error'); };
+    channel.onerror = (event) => console.warn('Data channel error', event);
+    channel.onmessage = (event) => handleChannelMessage(event.data);
+  }
+
+  function sendData(payload) {
+    const dc = state.dc;
+    if (!dc || dc.readyState !== 'open') return false;
+    dc.send(JSON.stringify(payload));
+    return true;
+  }
+
+  function handleChannelMessage(data) {
+    if (typeof data === 'string') {
+      let message;
+      try { message = JSON.parse(data); } catch { return; }
+      switch (message.type) {
+        case 'TRANSFER_OFFER': onTransferOffer(message); break;
+        case 'TRANSFER_ACCEPTED': onTransferAccepted(message); break;
+        case 'TRANSFER_DECLINED': onTransferDeclined(message); break;
+        case 'TRANSFER_COMPLETE': onTransferComplete(message); break;
+        case 'CLIPBOARD_TEXT': onClipboardText(message); break;
+        default: break;
+      }
+      return;
+    }
+    if (data instanceof ArrayBuffer) { onBinaryChunk(data); return; }
+    if (data instanceof Blob) { data.arrayBuffer().then(onBinaryChunk); }
+  }
+
+  /* ─────────────────────────── file transfer ─────────────────────────── */
+  function queueFile(file) {
+    if (!file) return;
+    if (!state.dc || state.dc.readyState !== 'open') {
+      toast('The peer channel is not open yet — wait for the peer to join.', 'error');
+      return;
+    }
+    if (state.transfer.active) {
+      toast('A transfer is already running.', 'warn');
+      return;
+    }
+    const t = state.transfer;
+    t.active = true;
+    t.mode = 'sending';
+    t.file = file;
+    t.fileName = file.name;
+    t.total = file.size;
+    t.sent = 0;
+    t.received = 0;
+    t.speed = 0;
+    t.finalized = false;
+    t.startedAt = performance.now();
+    t.lastTick = t.startedAt;
+    t.lastBytes = 0;
+
+    showProgress(file.name, file.size, 'sending');
+    sendData({
+      type: 'TRANSFER_OFFER',
+      fileName: file.name,
+      fileSize: file.size,
+      senderName: state.username,
+      deviceInfo: deviceInfo(),
+      fingerprint: state.fingerprint,
+      networkType: state.netType,
+    });
+    setStatus('Waiting for receiver to accept the package…', 'wait');
+    log(`Offered ${file.name} (${humanSize(file.size)})`);
+  }
+
+  async function onTransferAccepted() {
+    const t = state.transfer;
+    if (t.mode !== 'sending' || !t.file) return;
+    setStatus('Sending package…', 'ok');
+    log('Receiver accepted — streaming');
+    await streamFile();
+  }
+
+  function onTransferDeclined() {
+    window.alert('Transfer declined by receiver');
+    toast('Transfer declined by receiver', 'error');
+    log('Receiver declined the package');
+    resetTransfer();
+    setStatus('Encrypted channel live', 'ok');
+  }
+
+  async function streamFile() {
+    const file = state.transfer.file;
+    let offset = 0;
+    state.transfer.startedAt = performance.now();
+    state.transfer.lastTick = state.transfer.startedAt;
+    state.transfer.lastBytes = 0;
+
+    while (offset < file.size) {
+      const dc = state.dc;
+      if (!dc || dc.readyState !== 'open') {
+        toast('The peer channel closed during the transfer.', 'error');
+        resetTransfer();
+        return;
+      }
+      await waitForDrain(dc);
+      const chunk = await file.slice(offset, Math.min(offset + CHUNK_SIZE, file.size)).arrayBuffer();
+      if (!chunk.byteLength) break;
+      dc.send(chunk);
+      offset += chunk.byteLength;
+      state.transfer.sent = offset;
+      // Paint progress inline too — a fast transfer can finish inside one timer tick.
+      if ((offset / CHUNK_SIZE) % 16 === 0) updateProgressUI();
+      if ((offset / CHUNK_SIZE) % 64 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    updateProgressUI();
+    sendData({ type: 'TRANSFER_COMPLETE', fileName: file.name, fileSize: file.size });
+    $('progressSub').textContent = 'Package delivered';
+    $('progressSpeed').textContent = '— MB/s';
+    $('progressEta').textContent = 'Complete';
+    setStatus('Encrypted channel live', 'ok');
+    toast('Package delivered.', 'ok');
+    state.transfer.active = false;
+    state.transfer.file = null;
+  }
+
+  function waitForDrain(dc) {
+    if (dc.bufferedAmount <= HIGH_WATER) return Promise.resolve();
+    return new Promise((resolve) => {
+      let poll = null;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (poll) clearInterval(poll);
+        dc.removeEventListener('bufferedamountlow', onLow);
+        resolve();
+      };
+      const onLow = () => { if (dc.bufferedAmount <= LOW_WATER) finish(); };
+      dc.addEventListener('bufferedamountlow', onLow);
+      poll = setInterval(() => { if (dc.bufferedAmount <= LOW_WATER) finish(); }, 50);
+    });
+  }
+
+  function onTransferOffer(message) {
+    if (state.transfer.active) {
+      toast('Busy: finish the current transfer first.', 'warn');
+      sendData({ type: 'TRANSFER_DECLINED', name: state.username });
+      return;
+    }
+    state.pendingOffer = message;
+    $('offerSender').textContent = message.senderName || 'Unknown sender';
+    $('offerDevice').textContent = message.deviceInfo || 'Unknown device';
+    $('offerFileName').textContent = message.fileName || 'unnamed';
+    $('offerFileSize').textContent = humanSize(message.fileSize);
+    if (message.fingerprint) {
+      state.fingerprint = message.fingerprint;
+      paintFingerprint();
+    }
+    setNetworkType(state.netType);
+    const modal = $('offerModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    log(`Incoming offer: ${message.fileName}`);
+  }
+
+  async function acceptOffer() {
+    const offer = state.pendingOffer;
+    if (!offer) return;
+    hideOfferModal();
+
+    const t = state.transfer;
+    t.active = true;
+    t.mode = 'receiving';
+    t.fileName = offer.fileName || 'dropbeam-package';
+    t.total = Number(offer.fileSize) || 0;
+    t.received = 0;
+    t.sent = 0;
+    t.speed = 0;
+    t.chunks = [];
+    t.stream = null;
+    t.fileHandle = null;
+    t.writeChain = Promise.resolve();
+    t.finalized = false;
+    t.startedAt = performance.now();
+    t.lastTick = t.startedAt;
+    t.lastBytes = 0;
+
+    // Stream straight to disk when the browser supports the File System Access API.
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({ suggestedName: t.fileName });
+        t.fileHandle = handle;
+        t.stream = await handle.createWritable();
+      } catch (err) {
+        t.stream = null; // cancelled or unavailable — fall back to in-memory assembly
+      }
+    }
+
+    showProgress(t.fileName, t.total, 'receiving');
+    sendData({ type: 'TRANSFER_ACCEPTED', name: state.username });
+    setStatus('Receiving package…', 'ok');
+    log('Accepted the package — receiving');
+  }
+
+  function declineOffer() {
+    hideOfferModal();
+    sendData({ type: 'TRANSFER_DECLINED', name: state.username });
+    toast('Package declined.', 'info');
+    log('Declined the incoming package');
+  }
+
+  function hideOfferModal() {
+    const modal = $('offerModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    state.pendingOffer = null;
+  }
+
+  function onBinaryChunk(buffer) {
+    const t = state.transfer;
+    if (t.mode !== 'receiving') return;
+    const bytes = new Uint8Array(buffer);
+    t.received += bytes.byteLength;
+
+    if (t.stream) {
+      t.writeChain = t.writeChain.then(() => t.stream.write(bytes));
+    } else {
+      t.chunks.push(bytes);
+    }
+
+    if (t.total > 0 && t.received >= t.total) finalizeIncoming();
+    else if (Math.floor(t.received / CHUNK_SIZE) % 16 === 0) updateProgressUI();
+  }
+
+  function onTransferComplete() {
+    if (state.transfer.mode === 'receiving') finalizeIncoming();
+  }
+
+  async function finalizeIncoming() {
+    const t = state.transfer;
+    if (t.finalized) return;
+    t.finalized = true;
+
+    try {
+      if (t.stream) {
+        await t.writeChain;
+        await t.stream.close();
+        t.stream = null;
+        toast(`Saved ${t.fileName} to disk.`, 'ok');
+      } else {
+        const blob = new Blob(t.chunks, { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = t.fileName || 'dropbeam-package';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        t.chunks = [];
+        toast('Package downloaded.', 'ok');
+      }
+    } catch (err) {
+      console.error(err);
+      toast('Could not finalize the download.', 'error');
+    }
+
+    $('progressBar').style.width = '100%';
+    $('progressPct').textContent = '100%';
+    $('progressSub').textContent = 'Package received';
+    $('progressSpeed').textContent = '— MB/s';
+    $('progressEta').textContent = 'Complete';
+    setStatus('Encrypted channel live', 'ok');
+    log(`Received ${t.fileName}`);
+    t.active = false;
+    t.mode = null;
+  }
+
+  function resetTransfer() {
+    const t = state.transfer;
+    t.active = false;
+    t.mode = null;
+    t.file = null;
+    t.sent = 0;
+    t.received = 0;
+    t.speed = 0;
+    t.chunks = [];
+    t.stream = null;
+    t.fileHandle = null;
+    t.finalized = false;
+    if (state.progressTimer) { clearInterval(state.progressTimer); state.progressTimer = null; }
+  }
+
+  function showProgress(name, size, mode) {
+    $('progressPanel').classList.remove('hidden');
+    $('progressTitle').textContent = name;
+    $('progressSub').textContent = mode === 'sending' ? 'Waiting for acceptance…' : 'Receiving…';
+    $('progressBytes').textContent = `0 B / ${humanSize(size)}`;
+    $('progressBar').style.width = '0%';
+    $('progressPct').textContent = '0%';
+    $('progressSpeed').textContent = '— MB/s';
+    $('progressEta').textContent = 'ETA —';
+    if (state.progressTimer) clearInterval(state.progressTimer);
+    state.progressTimer = setInterval(updateProgressUI, 200);
+  }
+
+  function updateProgressUI() {
+    const t = state.transfer;
+    if (!t.active && !t.finalized) return;
+    const done = t.mode === 'sending' ? t.sent : t.received;
+    const pct = t.total > 0 ? Math.min(100, (done / t.total) * 100) : 0;
+    $('progressBar').style.width = `${pct.toFixed(2)}%`;
+    $('progressPct').textContent = `${pct.toFixed(1)}%`;
+    $('progressBytes').textContent = `${humanSize(done)} / ${humanSize(t.total)}`;
+
+    const now = performance.now();
+    const elapsed = (now - t.lastTick) / 1000;
+    if (elapsed >= 0.25) {
+      const speed = (done - t.lastBytes) / elapsed;
+      t.speed = speed;
+      $('progressSpeed').textContent = humanSpeed(speed);
+      if (speed > 0 && t.total > done) {
+        const remaining = (t.total - done) / speed;
+        $('progressEta').textContent = remaining > 90 ? 'ETA —' : `ETA ${Math.ceil(remaining)}s`;
+      }
+      t.lastTick = now;
+      t.lastBytes = done;
+    }
+  }
+
+  /* ─────────────────────────── clipboard beam ─────────────────────────── */
+  function beamText() {
+    const field = $('clipboardInput');
+    const text = field.value.trim();
+    if (!text) { toast('Type something to beam.', 'warn'); return; }
+    if (!state.dc || state.dc.readyState !== 'open') {
+      toast('The peer channel is not open yet.', 'error');
+      return;
+    }
+    sendData({ type: 'CLIPBOARD_TEXT', text, senderName: state.username });
+    field.value = '';
+    log('Text beamed to peer');
+    toast('Text beamed.', 'ok');
+  }
+
+  function onClipboardText(message) {
+    const inbox = $('clipboardInbox');
+    const empty = inbox.querySelector('p');
+    if (empty) empty.remove();
+
+    const card = document.createElement('div');
+    card.className = 'rise rounded-xl border border-slate-800 bg-slate-950/60 p-3';
+
+    const head = document.createElement('div');
+    head.className = 'flex items-center justify-between gap-2';
+    const who = document.createElement('span');
+    who.className = 'font-mono text-[11px] text-emerald-400';
+    who.textContent = message.senderName || 'peer';
+    const copy = document.createElement('button');
+    copy.className = 'rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/20';
+    copy.textContent = 'Copy';
+    copy.addEventListener('click', () => copyText(message.text, copy));
+    head.append(who, copy);
+
+    const body = document.createElement('p');
+    body.className = 'mt-2 whitespace-pre-wrap break-words text-sm text-slate-200';
+    body.textContent = message.text;
+
+    card.append(head, body);
+    inbox.prepend(card);
+    $('clipCount').textContent = String(inbox.childElementCount);
+    toast('New clipboard snippet received.', 'ok');
+  }
+
+  async function copyText(text, button) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const helper = document.createElement('textarea');
+      helper.value = text;
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      try { document.execCommand('copy'); } catch { /* clipboard unavailable */ }
+      helper.remove();
+    }
+    button.textContent = 'Copied ✓';
+    setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+  }
+
+  /* ─────────────────────────── room flow ─────────────────────────── */
+  function randomRoomCode() {
+    return String(Math.floor(1000 + Math.random() * 9000));
+  }
+
+  function renderQr(code) {
+    const holder = $('qrHolder');
+    holder.innerHTML = '';
+    const url = `${location.origin}${location.pathname}?room=${code}`;
+    $('roomLinkText').textContent = url;
+    try {
+      new QRCode(holder, {
+        text: url,
+        width: 168,
+        height: 168,
+        colorDark: '#020617',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.H,
+      });
+    } catch (err) {
+      holder.textContent = url;
+    }
+  }
+
+  function enterRoom(code) {
+    const clean = String(code || '').replace(/\D/g, '').slice(0, 4);
+    if (clean.length !== 4) {
+      toast('Room codes are exactly 4 digits.', 'error');
+      return;
+    }
+    state.username = ($('username').value || '').trim() || randomUsername();
+    $('username').value = state.username;
+    localStorage.setItem('dropbeam.name', state.username);
+
+    state.room = clean;
+    $('roomCodeDisplay').textContent = clean;
+    $('peerNameChip').textContent = 'Peer: waiting…';
+    $('fingerprintChip').textContent = 'Fingerprint: —';
+    paintFingerprint();
+    renderQr(clean);
+
+    $('lobby').classList.add('hidden');
+    $('room').classList.remove('hidden');
+    $('room').classList.add('flex');
+
+    history.replaceState(null, '', `${location.pathname}?room=${clean}`);
+    log(`Room ${clean} opened`);
+    openSignaling(clean);
+  }
+
+  function createRoom() {
+    const code = randomRoomCode();
+    $('joinCode').value = code;
+    enterRoom(code);
+  }
+
+  function leaveRoom() {
+    closeSignaling();
+    resetPeer();
+    resetTransfer();
+    $('room').classList.add('hidden');
+    $('room').classList.remove('flex');
+    $('lobby').classList.remove('hidden');
+    $('progressPanel').classList.add('hidden');
+    $('roomCodeDisplay').textContent = '----';
+    state.room = null;
+    history.replaceState(null, '', location.pathname);
+    setStatus('Idle', 'wait');
+  }
+
+  function resetPeer() {
+    stopNetworkMonitor();
+    if (state.dc) { try { state.dc.close(); } catch { /* ignore */ } state.dc = null; }
+    if (state.pc) { try { state.pc.close(); } catch { /* ignore */ } state.pc = null; }
+    state.isOfferer = false;
+    state.pendingCandidates = [];
+    state.fingerprint = '';
+    state.netType = 'unknown';
+    setNetworkType('unknown');
+    paintFingerprint();
+    $('dropzone').classList.remove('opacity-40', 'pointer-events-none');
+  }
+
+  /* ─────────────────────────── PWA ─────────────────────────── */
+  function isStandalone() {
+    return window.matchMedia('(display-mode: standalone)').matches
+      || window.matchMedia('(display-mode: window-controls-overlay)').matches
+      || window.navigator.standalone === true;
+  }
+
+  function setupInstallPrompt() {
+    const button = $('installBtn');
+    const label = $('installLabel');
+    const idleStyle = 'inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:bg-slate-800';
+    const readyStyle = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20';
+
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      state.deferredInstall = event;
+      button.className = readyStyle;
+      label.textContent = 'Install App';
+      log('Install prompt ready');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      state.deferredInstall = null;
+      button.classList.add('hidden');
+      toast('DropBeam installed — launch it from your home screen.', 'ok');
+    });
+
+    button.addEventListener('click', async () => {
+      if (isStandalone()) {
+        toast('DropBeam is already running as an installed app.', 'info');
+        return;
+      }
+      if (!state.deferredInstall) {
+        toast('Browser menu → Install app (Android/Chrome) or Share → Add to Home Screen (iOS).', 'warn');
+        return;
+      }
+      const promptEvent = state.deferredInstall;
+      state.deferredInstall = null;
+      promptEvent.prompt();
+      const choice = await promptEvent.userChoice.catch(() => ({ outcome: 'dismissed' }));
+      if (choice && choice.outcome === 'accepted') toast('Installing DropBeam…', 'ok');
+      button.className = idleStyle;
+    });
+
+    if (isStandalone()) button.classList.add('hidden');
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' })
+        .then((registration) => {
+          log('App shell cached for instant launch');
+          registration.addEventListener('updatefound', () => {
+            const installing = registration.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                toast('A new version is ready — reopen DropBeam to update.', 'info');
+              }
+            });
+          });
+        })
+        .catch((err) => console.warn('Service worker registration failed', err));
+    });
+  }
+
+  /* ─────────────────────────── wiring ─────────────────────────── */
+  function bindFileInput() {
+    const input = $('fileInput');
+    const zone = $('dropzone');
+    $('browseBtn').addEventListener('click', (event) => { event.stopPropagation(); input.click(); });
+    zone.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      if (input.files && input.files[0]) queueFile(input.files[0]);
+      input.value = '';
+    });
+    ['dragenter', 'dragover'].forEach((name) => zone.addEventListener(name, (event) => {
+      event.preventDefault();
+      zone.classList.add('border-emerald-500', 'bg-emerald-500/5');
+    }));
+    ['dragleave', 'drop'].forEach((name) => zone.addEventListener(name, (event) => {
+      event.preventDefault();
+      zone.classList.remove('border-emerald-500', 'bg-emerald-500/5');
+    }));
+    zone.addEventListener('drop', (event) => {
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (files && files[0]) queueFile(files[0]);
+    });
+  }
+
+  function init() {
+    // identity
+    let name = localStorage.getItem('dropbeam.name');
+    if (!name) { name = randomUsername(); localStorage.setItem('dropbeam.name', name); }
+    $('username').value = name;
+    state.username = name;
+    $('username').addEventListener('input', (event) => {
+      state.username = event.target.value.slice(0, 40);
+      localStorage.setItem('dropbeam.name', state.username);
+    });
+
+    // prefill the join code from ?room=XXXX
+    const params = new URLSearchParams(location.search);
+    const roomParam = params.get('room');
+    if (roomParam) $('joinCode').value = roomParam.replace(/\D/g, '').slice(0, 4);
+
+    $('createRoomBtn').addEventListener('click', createRoom);
+    $('joinRoomBtn').addEventListener('click', () => enterRoom($('joinCode').value));
+    $('joinCode').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') enterRoom($('joinCode').value);
+    });
+    $('leaveRoomBtn').addEventListener('click', leaveRoom);
+    $('copyLinkBtn').addEventListener('click', async () => {
+      const link = $('roomLinkText').textContent;
+      if (!link) { toast('No invite link yet.', 'warn'); return; }
+      try {
+        await navigator.clipboard.writeText(link);
+        toast('Invite link copied.', 'ok');
+      } catch {
+        toast('Clipboard blocked by the browser.', 'error');
+      }
+    });
+    $('beamTextBtn').addEventListener('click', beamText);
+    $('clipboardInput').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) beamText();
+    });
+    $('acceptBtn').addEventListener('click', acceptOffer);
+    $('declineBtn').addEventListener('click', declineOffer);
+    $('offerModal').addEventListener('click', (event) => {
+      if (event.target === $('offerModal')) declineOffer();
+    });
+
+    bindFileInput();
+    setupInstallPrompt();
+    registerServiceWorker();
+    setNetworkType('unknown');
+    paintFingerprint();
+    setStatus('Idle', 'wait');
+    log('DropBeam ready');
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

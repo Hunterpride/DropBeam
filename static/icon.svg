@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="DropBeam">
+  <title>DropBeam</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="0.55" stop-color="#020617"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0.25" y1="0" x2="0.75" y2="1">
+      <stop offset="0" stop-color="#67e8f9"/>
+      <stop offset="0.5" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.35"/>
+      <stop offset="0.6" stop-color="#10b981" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#020617" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M34 0H0v34" fill="none" stroke="#334155" stroke-width="1" opacity="0.45"/>
+    </pattern>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="16" result="blur"/>
+      <feColorMatrix in="blur" type="matrix"
+        values="0 0 0 0 0.13  0 0 0 0 0.83  0 0 0 0 0.9  0 0 0 0.85 0" result="tint"/>
+      <feMerge>
+        <feMergeNode in="tint"/>
+        <feMergeNode in="tint"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- plate -->
+  <rect width="512" height="512" rx="114" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="114" fill="url(#grid)" opacity="0.5"/>
+  <rect x="1.5" y="1.5" width="509" height="509" rx="112.5" fill="none" stroke="#1e293b" stroke-width="3"/>
+
+  <!-- halo -->
+  <circle cx="256" cy="256" r="205" fill="url(#halo)"/>
+
+  <!-- beam bolt -->
+  <g filter="url(#glow)">
+    <path d="M296 80 L144 288 H240 L200 432 L368 208 H272 Z" fill="url(#beam)" stroke="url(#sheen)" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+
+  <!-- data motes -->
+  <g fill="#a5f3fc">
+    <circle cx="120" cy="140" r="7" opacity="0.85"/>
+    <circle cx="96" cy="178" r="4" opacity="0.55"/>
+    <circle cx="404" cy="366" r="6" opacity="0.8"/>
+    <circle cx="382" cy="404" r="3.5" opacity="0.5"/>
+  </g>
+  <g stroke="#34d399" stroke-width="4" stroke-linecap="round" opacity="0.5">
+    <path d="M112 214 v26"/>
+    <path d="M406 300 v22"/>
+  </g>
+</svg>

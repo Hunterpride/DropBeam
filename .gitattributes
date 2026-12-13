@@ -1,0 +1,7 @@
+# Normalize text to LF everywhere — the Docker build and the Rust/Rust-toolchain
+# files assume LF, and mixed endings produce noisy diffs on Windows.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.woff2 binary

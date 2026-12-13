@@ -1,0 +1,14 @@
+# Render Blueprint — zero-config deploy for DropBeam.
+# Apply at https://render.com/deploy?repo=<your-github-username>/DropBeam
+#
+# PORT is not declared on purpose: Render injects PORT (10000 on the free plan)
+# and the binary binds 0.0.0.0:$PORT. The Dockerfile's ENV PORT=3000 is only the
+# local/docker default and is overridden by the platform.
+
+services:
+  - type: web
+    name: dropbeam
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
