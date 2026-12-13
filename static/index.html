@@ -2,20 +2,20 @@
 <html lang="en" class="dark">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>DropBeam — P2P Encrypted File & Clipboard Transfer</title>
 <meta name="description" content="DropBeam moves files and clipboard snippets peer-to-peer over an encrypted WebRTC data channel. Nothing is stored on a server." />
 <link rel="manifest" href="/manifest.json" />
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="/icon-192.png" />
-<meta name="theme-color" content="#020617" />
+<meta name="theme-color" content="#07081a" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="DropBeam" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
   tailwind.config = {
@@ -31,69 +31,204 @@
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
+  /* ─────────────────────────── foundation ─────────────────────────── */
   html { color-scheme: dark; }
-  body {
-    background-image:
-      radial-gradient(900px 500px at 12% -10%, rgba(16, 185, 129, 0.14), transparent 60%),
-      radial-gradient(800px 480px at 92% 4%, rgba(34, 211, 238, 0.12), transparent 62%),
-      linear-gradient(to bottom, rgba(2, 6, 23, 0), rgba(2, 6, 23, 0.85));
-    background-attachment: fixed;
+  :root {
+    --bg:        #07081a;
+    --violet:    #7c5cff;
+    --indigo:    #6366f1;
+    --fuchsia:   #d946ef;
   }
+  body {
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(1100px 620px at 6% -14%, rgba(124, 92, 255, 0.22), transparent 62%),
+      radial-gradient(1000px 560px at 98% -8%, rgba(99, 102, 241, 0.20), transparent 64%),
+      radial-gradient(900px 700px at 50% 118%, rgba(217, 70, 239, 0.10), transparent 70%);
+    background-attachment: fixed;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* fine grid + the vertical "beam" that gives the app its name */
   .grid-lines::before {
     content: "";
     position: fixed; inset: 0; pointer-events: none; z-index: 0;
     background-image:
-      linear-gradient(rgba(148,163,184,0.055) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(148,163,184,0.055) 1px, transparent 1px);
-    background-size: 46px 46px;
-    mask-image: radial-gradient(ellipse at 50% 0%, #000 20%, transparent 78%);
+      linear-gradient(rgba(148,163,184,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148,163,184,0.05) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse at 50% 0%, #000 18%, transparent 76%);
   }
-  .glass { background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(16px); }
-  .beam-glow { box-shadow: 0 0 0 1px rgba(16,185,129,.25), 0 18px 60px -24px rgba(16,185,129,.55); }
-  .scan-line { background: linear-gradient(90deg, transparent, rgba(52,211,153,.9), transparent); }
+  .beam-column {
+    position: absolute; top: -12%; bottom: -12%; width: 132px; pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(124,58,237,.42), rgba(99,102,241,.20), transparent);
+    filter: blur(26px);
+  }
+  .beam-column::after {
+    content: ""; position: absolute; left: 50%; top: 4%; bottom: 4%; width: 3px; transform: translateX(-50%);
+    background: linear-gradient(180deg, transparent, rgba(196,181,253,.85), rgba(129,140,248,.55), transparent);
+    filter: blur(2px);
+  }
+
+  /* ─────────────────────────── surfaces ─────────────────────────── */
+  .panel {
+    position: relative;
+    background: linear-gradient(180deg, rgba(26,23,60,.88), rgba(11,11,30,.86));
+    border: 1px solid rgba(139,92,246,.22);
+    border-radius: 1.5rem;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 30px 80px -42px rgba(99,102,241,.65);
+    backdrop-filter: blur(16px) saturate(120%);
+  }
+  .panel-hi {
+    border-color: rgba(139,92,246,.5);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 0 0 1px rgba(139,92,246,.14), 0 34px 90px -40px rgba(124,58,237,.85);
+  }
+  .bracket::before, .bracket::after {
+    content: ""; position: absolute; width: 16px; height: 16px;
+    border: 2px solid rgba(167,139,250,.9); pointer-events: none;
+  }
+  .bracket::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; border-top-left-radius: 1.5rem; }
+  .bracket::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; border-bottom-right-radius: 1.5rem; }
+  .glass { background: linear-gradient(180deg, rgba(24,22,56,.82), rgba(11,11,30,.8)); backdrop-filter: blur(16px) saturate(120%); }
+  .beam-glow { box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 0 0 1px rgba(139,92,246,.18), 0 30px 80px -40px rgba(124,58,237,.8); }
+
+  .grad-text {
+    background: linear-gradient(100deg, #c4b5fd 0%, #a78bfa 35%, #818cf8 70%, #c084fc 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .violet-btn {
+    background: linear-gradient(100deg, #8b5cf6, #6366f1);
+    box-shadow: 0 14px 34px -16px rgba(124,58,237,.95), inset 0 1px 0 rgba(255,255,255,.22);
+  }
+  .violet-btn:hover { filter: brightness(1.08); }
+
+  /* ─────────────────────────── motion ─────────────────────────── */
   @keyframes beamPulse { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
   .pulse-dot { animation: beamPulse 1.6s ease-in-out infinite; }
-  @keyframes riseIn { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: translateY(0) } }
-  .rise { animation: riseIn .35s ease-out both; }
+  @keyframes riseIn { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: translateY(0) } }
+  .rise { animation: riseIn .42s cubic-bezier(.22,1,.36,1) both; }
+  .d1 { animation-delay: .06s } .d2 { animation-delay: .13s } .d3 { animation-delay: .2s } .d4 { animation-delay: .27s }
+  @keyframes floaty { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
+  .floaty { animation: floaty 7s ease-in-out infinite; }
+  @keyframes shine { 0% { transform: translateX(-110%) } 60%,100% { transform: translateX(110%) } }
+  .bar-shine { position: relative; overflow: hidden; }
+  .bar-shine::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.42), transparent);
+    transform: translateX(-110%); animation: shine 1.9s ease-in-out infinite;
+  }
+  @keyframes dashFlow { to { stroke-dashoffset: -48; } }
+  .arc-flow { animation: dashFlow 2.8s linear infinite; }
+
+  /* ─────────────────────────── code cells ─────────────────────────── */
+  .code-cell {
+    display: grid; place-items: center; height: 3.7rem;
+    border-radius: 1rem; border: 1px solid rgba(71,85,105,.85);
+    background: rgba(7,8,26,.8); color: #e2e8f0;
+    font-family: 'JetBrains Mono', monospace; font-size: 1.6rem; font-weight: 700;
+    transition: border-color .18s ease, box-shadow .18s ease, background .18s ease, color .18s ease;
+  }
+  .code-cell.filled {
+    border-color: rgba(139,92,246,.65);
+    background: linear-gradient(180deg, rgba(124,58,237,.22), rgba(99,102,241,.10));
+    color: #ffffff;
+    box-shadow: 0 0 0 1px rgba(139,92,246,.22), 0 12px 30px -18px rgba(124,58,237,.9);
+  }
+  #codeField:focus-within .code-cell { border-color: rgba(99,102,241,.45); }
+  #codeField:focus-within .code-cell.filled {
+    border-color: rgba(167,139,250,.95);
+    box-shadow: 0 0 0 2px rgba(139,92,246,.28), 0 12px 34px -18px rgba(124,58,237,1);
+  }
+
+  /* ─────────────────────────── fingerprint ─────────────────────────── */
+  .fp-emoji {
+    font-size: clamp(1.5rem, 4.2vw, 2.35rem); line-height: 1.1; letter-spacing: .16em;
+    text-shadow: 0 0 20px rgba(167,139,250,.55), 0 0 46px rgba(99,102,241,.35);
+  }
+
+  /* ─────────────────────────── chat stream ─────────────────────────── */
+  .bubble-in {
+    background: linear-gradient(180deg, rgba(31,28,70,.95), rgba(20,19,48,.92));
+    border: 1px solid rgba(139,92,246,.20);
+    border-radius: 1rem 1rem 1rem .35rem;
+  }
+  .bubble-out {
+    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    border-radius: 1rem 1rem .35rem 1rem;
+    box-shadow: 0 12px 30px -18px rgba(124,58,237,.95);
+    color: #fff;
+  }
+  .sys-line { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: #64748b; }
+
+  /* ─────────────────────────── misc ─────────────────────────── */
+  .scan-line { background: linear-gradient(90deg, transparent, rgba(167,139,250,.95), transparent); }
+  .peer-wait { opacity: .5; pointer-events: none; filter: saturate(.5); }
   ::-webkit-scrollbar { width: 9px; height: 9px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }
-  ::-webkit-scrollbar-thumb:hover { background: #334155; }
+  ::-webkit-scrollbar-thumb { background: #312e81; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: #4338ca; }
   input[type="text"], input[type="number"], textarea { font-family: 'JetBrains Mono', monospace; }
+  :where(a, button, textarea):focus-visible {
+    outline: 2px solid rgba(167,139,250,.9); outline-offset: 2px; border-radius: .6rem;
+  }
+  #joinCode:focus-visible { outline: none; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+      transition-duration: .001ms !important;
+    }
+  }
 </style>
 </head>
-<body class="grid-lines min-h-screen bg-slate-950 text-slate-200 antialiased">
-<div class="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col px-4 pb-16">
+<body class="grid-lines min-h-screen bg-[#07081a] text-slate-200 antialiased">
+<div class="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col px-4">
 
   <!-- ══════════ HEADER ══════════ -->
-  <header class="sticky top-0 z-30 -mx-4 mb-6 border-b border-slate-800/70 bg-slate-950/75 px-4 py-3 backdrop-blur-xl">
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-3">
-      <div class="flex items-center gap-3">
-        <div class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 text-slate-950 shadow-lg shadow-emerald-500/25">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5">
-            <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M4 20h16" />
-          </svg>
-        </div>
-        <div>
-          <h1 class="font-display text-lg font-bold tracking-tight text-white">DropBeam</h1>
-          <p class="text-[10px] font-medium uppercase tracking-[0.22em] text-slate-500">Encrypted peer-to-peer beam</p>
-        </div>
-      </div>
+  <header class="sticky top-0 z-30 -mx-4 border-b border-white/5 bg-[#07081a]/80 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+    <div class="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 py-3">
+      <a href="/" class="flex shrink-0 items-center gap-2.5" aria-label="DropBeam home">
+        <svg viewBox="0 0 276 72" class="h-8 w-auto sm:h-9" role="img" aria-label="DropBeam">
+          <defs>
+            <linearGradient id="lgBox" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#f0abfc" /><stop offset="0.35" stop-color="#c084fc" />
+              <stop offset="0.7" stop-color="#818cf8" /><stop offset="1" stop-color="#3b82f6" />
+            </linearGradient>
+            <linearGradient id="lgWord" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#c4b5fd" /><stop offset="0.5" stop-color="#8b5cf6" />
+              <stop offset="1" stop-color="#6366f1" />
+            </linearGradient>
+          </defs>
+          <g transform="translate(6 7) rotate(-7 29 29)">
+            <rect x="0" y="0" width="58" height="58" rx="14" fill="url(#lgBox)" />
+            <rect x="0" y="0" width="58" height="58" rx="14" fill="none" stroke="#f5d0fe" stroke-opacity=".45" stroke-width="1.5" />
+            <path d="M12 29h19" stroke="#fff" stroke-width="6.5" stroke-linecap="round" />
+            <path d="M27 20.5 38.5 29 27 37.5Z" fill="#fff" />
+          </g>
+          <text x="76" y="47" font-family="'Space Grotesk', 'Arial Black', sans-serif" font-size="40" font-weight="700"
+                textLength="190" lengthAdjust="spacingAndGlyphs" letter-spacing="-1">
+            <tspan fill="#ffffff">Drop</tspan><tspan fill="url(#lgWord)">Beam</tspan>
+          </text>
+        </svg>
+      </a>
 
       <div class="ml-auto flex flex-wrap items-center gap-2">
-        <label class="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-1.5">
-          <span class="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Identity</span>
+        <label class="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3 transition focus-within:border-violet-400/50 focus-within:bg-violet-500/10">
+          <span id="avatarBadge" class="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 text-[10px] font-bold text-white">DB</span>
+          <span class="hidden text-[10px] font-semibold uppercase tracking-widest text-slate-500 sm:inline">Identity</span>
           <input id="username" type="text" maxlength="40" spellcheck="false" autocomplete="off"
-                 class="w-36 bg-transparent font-mono text-sm font-semibold text-emerald-300 outline-none sm:w-44" />
+                 class="w-28 bg-transparent font-mono text-sm font-semibold text-violet-200 outline-none sm:w-36" />
         </label>
-        <span id="netBadgeHeader" class="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-[11px] font-semibold text-slate-400">
+
+        <span id="netBadgeHeader" class="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-400">
           <span class="h-1.5 w-1.5 rounded-full bg-slate-600"></span><span id="netBadgeHeaderText">Network: idle</span>
         </span>
+
         <span id="wakeIndicator" class="hidden items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-200">
           <span class="h-1.5 w-1.5 rounded-full bg-amber-400 pulse-dot"></span><span id="wakeText">Waking up signaling server…</span>
         </span>
+
         <button id="installBtn" type="button"
-                class="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:bg-slate-800">
+                class="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:bg-white/10">
           <span aria-hidden="true">📲</span><span id="installLabel">Install App</span>
         </button>
       </div>
@@ -101,130 +236,208 @@
   </header>
 
   <!-- ══════════ LOBBY ══════════ -->
-  <section id="lobby" class="rise flex-1">
-    <div class="mx-auto max-w-3xl text-center">
-      <h2 class="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">Beam a file, directly.</h2>
-      <p class="mt-3 text-sm leading-relaxed text-slate-400">
-        DropBeam opens an encrypted <span class="text-emerald-300">RTCDataChannel</span> between two browsers.
-        Files and clipboard snippets travel peer-to-peer — the server only carries the handshake.
-      </p>
-    </div>
+  <section id="lobby" class="rise flex-1 pb-12">
+    <div class="mx-auto grid w-full max-w-6xl gap-10 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:py-14">
 
-    <div class="mx-auto mt-8 grid max-w-4xl gap-4 md:grid-cols-2">
-      <!-- Create -->
-      <div class="glass beam-glow rounded-2xl border border-slate-800 p-6">
-        <div class="mb-4 flex items-center gap-3">
-          <div class="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/15 text-emerald-300">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+      <!-- LEFT: pitch + actions -->
+      <div>
+        <span class="rise inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-200">
+          <span class="h-1.5 w-1.5 rounded-full bg-violet-400 pulse-dot"></span> End-to-end encrypted
+        </span>
+
+        <h1 class="rise d1 mt-5 font-display text-4xl font-bold leading-[1.04] tracking-tight text-white sm:text-5xl">
+          Send files <span class="grad-text">without a server.</span>
+        </h1>
+
+        <p class="rise d2 mt-4 max-w-md text-sm leading-relaxed text-slate-400">
+          DropBeam opens an encrypted <span class="text-violet-300">RTCDataChannel</span> between two browsers.
+          Files and clipboard snippets travel peer-to-peer — the server only carries the handshake.
+        </p>
+
+        <!-- actions -->
+        <div class="rise d3 mt-7 grid gap-4 sm:grid-cols-2">
+          <!-- create -->
+          <div class="panel p-5">
+            <div class="flex items-center gap-3">
+              <span class="grid h-9 w-9 place-items-center rounded-xl bg-violet-500/15 text-violet-300">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+              </span>
+              <div>
+                <h3 class="font-display text-base font-semibold text-white">Create a room</h3>
+                <p class="text-xs text-slate-500">4-digit code + QR invite</p>
+              </div>
+            </div>
+            <button id="createRoomBtn" type="button"
+                    class="violet-btn mt-4 w-full rounded-xl px-4 py-3 font-display text-sm font-bold text-white transition active:scale-[.99]">
+              Create Room
+            </button>
           </div>
-          <div>
-            <h3 class="font-display text-base font-semibold text-white">Create a room</h3>
-            <p class="text-xs text-slate-500">Generates a 4-digit code + QR invite</p>
+
+          <!-- join -->
+          <div class="panel p-5">
+            <div class="flex items-center gap-3">
+              <span class="grid h-9 w-9 place-items-center rounded-xl bg-indigo-500/15 text-indigo-300">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <div>
+                <h3 class="font-display text-base font-semibold text-white">Join a room</h3>
+                <p class="text-xs text-slate-500">Enter the code your peer shared</p>
+              </div>
+            </div>
+            <div id="codeField" class="relative mt-4">
+              <div id="codeCells" class="pointer-events-none grid grid-cols-4 gap-2" aria-hidden="true">
+                <span class="code-cell"></span><span class="code-cell"></span>
+                <span class="code-cell"></span><span class="code-cell"></span>
+              </div>
+              <input id="joinCode" type="text" inputmode="numeric" maxlength="4" autocomplete="one-time-code"
+                     aria-label="4-digit room code"
+                     class="absolute inset-0 h-full w-full cursor-pointer bg-transparent text-[16px] text-transparent caret-transparent opacity-0 outline-none" />
+            </div>
+            <button id="joinRoomBtn" type="button"
+                    class="mt-3 w-full rounded-xl border border-violet-500/40 bg-violet-500/10 px-4 py-3 font-display text-sm font-bold text-violet-200 transition hover:bg-violet-500/20 active:scale-[.99]">
+              Join Room
+            </button>
           </div>
         </div>
-        <button id="createRoomBtn" class="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-3 font-display text-sm font-bold text-slate-950 transition hover:brightness-110 active:scale-[.99]">
-          Create Room
-        </button>
-      </div>
 
-      <!-- Join -->
-      <div class="glass rounded-2xl border border-slate-800 p-6">
-        <div class="mb-4 flex items-center gap-3">
-          <div class="grid h-9 w-9 place-items-center rounded-lg bg-cyan-500/15 text-cyan-300">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </div>
-          <div>
-            <h3 class="font-display text-base font-semibold text-white">Join a room</h3>
-            <p class="text-xs text-slate-500">Enter the code your peer shared</p>
-          </div>
-        </div>
-        <div class="flex gap-2">
-          <input id="joinCode" type="text" inputmode="numeric" maxlength="4" placeholder="0000"
-                 class="w-full rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-3 text-center font-mono text-xl font-bold tracking-[0.5em] text-white outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" />
-          <button id="joinRoomBtn" class="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-5 py-3 font-display text-sm font-bold text-cyan-200 transition hover:bg-cyan-500/20 active:scale-[.99]">
-            Join
-          </button>
+        <!-- trust row -->
+        <div class="rise d4 mt-6 flex flex-wrap gap-2">
+          <span class="inline-flex items-center gap-1.5 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-1.5 font-mono text-[11px] text-slate-400">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5 text-emerald-400"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6l-8-3Z" stroke-linejoin="round"/></svg> DTLS-SRTP
+          </span>
+          <span class="inline-flex items-center gap-1.5 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-1.5 font-mono text-[11px] text-slate-400">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5 text-violet-400"><path d="M12 16V4m0 0L7 9m5-5 5 5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round"/></svg> zero uploads
+          </span>
+          <span class="inline-flex items-center gap-1.5 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-1.5 font-mono text-[11px] text-slate-400">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5 text-indigo-400"><path d="M4 7h16M4 12h16M4 17h10" stroke-linecap="round"/></svg> 64 KB streams
+          </span>
+          <span class="inline-flex items-center gap-1.5 rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-1.5 font-mono text-[11px] text-slate-400">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5 text-fuchsia-400"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2" stroke-linecap="round"/></svg> installable PWA
+          </span>
         </div>
       </div>
-    </div>
 
-    <!-- How it works -->
-    <div class="mx-auto mt-6 grid max-w-4xl gap-3 sm:grid-cols-3">
-      <div class="rounded-xl border border-slate-800/80 bg-slate-900/40 p-4">
-        <p class="font-mono text-[11px] text-emerald-400">01</p>
-        <p class="mt-1 text-sm font-semibold text-slate-200">DTLS-SRTP encrypted</p>
-        <p class="mt-1 text-xs leading-relaxed text-slate-500">Media and data channels are encrypted by the browser stack. The server never sees a payload.</p>
-      </div>
-      <div class="rounded-xl border border-slate-800/80 bg-slate-900/40 p-4">
-        <p class="font-mono text-[11px] text-cyan-400">02</p>
-        <p class="mt-1 text-sm font-semibold text-slate-200">Accept / decline handshake</p>
-        <p class="mt-1 text-xs leading-relaxed text-slate-500">The receiver sees who is sending, from where, and decides before a single byte flies.</p>
-      </div>
-      <div class="rounded-xl border border-slate-800/80 bg-slate-900/40 p-4">
-        <p class="font-mono text-[11px] text-emerald-400">03</p>
-        <p class="mt-1 text-sm font-semibold text-slate-200">Streams at 64 KB</p>
-        <p class="mt-1 text-xs leading-relaxed text-slate-500">Chunked with backpressure, so a 500 MB+ package moves without exhausting memory.</p>
+      <!-- RIGHT: product preview -->
+      <div class="rise d2 relative hidden lg:block" aria-hidden="true">
+        <div class="beam-column left-1/2 -translate-x-1/2"></div>
+        <div class="relative mx-auto w-full max-w-md space-y-4">
+          <div class="panel floaty p-5">
+            <div class="flex items-center gap-3">
+              <span class="grid h-10 w-10 place-items-center rounded-xl bg-violet-500/20 text-violet-200">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" stroke-linejoin="round"/><path d="M14 2v6h6" stroke-linejoin="round"/></svg>
+              </span>
+              <div class="min-w-0">
+                <p class="font-display text-sm font-semibold text-white">File Transfer Request</p>
+                <p class="mt-0.5 truncate text-xs text-slate-400">Someone wants to send you: <span class="text-violet-300">project.zip (4.2 MB)</span></p>
+              </div>
+            </div>
+            <div class="mt-4 flex gap-2">
+              <span class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 px-3 py-2 text-xs font-bold text-slate-950">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" class="h-3.5 w-3.5"><path d="m5 13 4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg> Accept
+              </span>
+              <span class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" class="h-3.5 w-3.5"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg> Deny
+              </span>
+            </div>
+          </div>
+
+          <div class="panel p-5" style="animation-delay:.25s">
+            <div class="flex items-center gap-3">
+              <span class="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 text-xs font-bold text-white">A</span>
+              <div>
+                <p class="font-display text-sm font-semibold text-white">Alex</p>
+                <p class="text-[11px] text-emerald-400">Online · Same Local Wi-Fi</p>
+              </div>
+              <span class="ml-auto rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 font-mono text-[11px] text-violet-200">Room: 4F7K</span>
+            </div>
+            <div class="mt-4 space-y-3">
+              <div class="bubble-in max-w-[78%] px-3.5 py-2.5 text-sm text-slate-200">Hey! Here is the file you asked for.</div>
+              <div class="ml-auto max-w-[78%] rounded-2xl border border-violet-500/25 bg-white/[0.04] px-3.5 py-2.5 text-sm text-slate-200">
+                <p class="font-semibold text-white">design.png</p>
+                <p class="mt-0.5 font-mono text-[11px] text-slate-500">2.1 MB · encrypted</p>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
   <!-- ══════════ ROOM ══════════ -->
-  <section id="room" class="rise hidden flex-1">
-    <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+  <section id="room" class="rise hidden flex-1 pb-12">
+    <div class="mx-auto grid w-full max-w-6xl gap-5 py-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
 
-      <!-- LEFT COLUMN -->
-      <div class="flex flex-col gap-4">
-        <!-- Room card -->
-        <div class="glass rounded-2xl border border-slate-800 p-5">
-          <div class="flex flex-wrap items-start gap-4">
-            <div class="flex-1">
+      <!-- LEFT: session + transfer -->
+      <div class="flex flex-col gap-5">
+        <!-- session -->
+        <div class="panel panel-hi bracket p-5">
+          <div class="flex items-start gap-4">
+            <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
-                <span class="h-2 w-2 rounded-full bg-emerald-400 pulse-dot"></span>
-                <span id="statusText" class="text-sm font-semibold text-slate-200">Connecting…</span>
+                <span class="h-2 w-2 rounded-full pulse-dot bg-amber-400"></span>
+                <span id="statusText" class="text-sm font-semibold text-slate-200" aria-live="polite">Connecting…</span>
               </div>
-              <p class="mt-3 text-[11px] uppercase tracking-[0.2em] text-slate-500">Room code</p>
-              <p id="roomCodeDisplay" class="font-mono text-5xl font-bold tracking-[0.18em] text-white">----</p>
+
+              <p class="mt-4 text-[10px] font-bold uppercase tracking-[0.22em] text-slate-500">Room code</p>
+              <p id="roomCodeDisplay" class="mt-1 font-mono text-5xl font-bold tracking-[0.16em] text-white">----</p>
 
               <div class="mt-3 flex flex-wrap items-center gap-2">
-                <span class="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1 font-mono text-[11px] text-slate-400" id="peerNameChip">Peer: waiting…</span>
-                <span class="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1 font-mono text-[11px] text-slate-400" id="fingerprintChip">Fingerprint: —</span>
+                <span id="peerNameChip" class="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] text-slate-300">Peer: waiting…</span>
+                <span id="fingerprintChip" class="whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] text-slate-400">Fingerprint: —</span>
               </div>
 
               <div class="mt-4 flex flex-wrap gap-2">
-                <button id="copyLinkBtn" class="rounded-lg border border-slate-700 bg-slate-800/60 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700">Copy invite link</button>
-                <button id="leaveRoomBtn" class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20">Leave room</button>
+                <button id="copyLinkBtn" type="button" class="rounded-lg border border-violet-500/35 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200 transition hover:bg-violet-500/20">Copy invite link</button>
+                <button id="leaveRoomBtn" type="button" class="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20">Leave room</button>
               </div>
               <p id="roomLinkText" class="mt-2 break-all font-mono text-[11px] text-slate-600"></p>
             </div>
 
-            <div class="shrink-0 rounded-xl border border-slate-800 bg-white p-2">
-              <div id="qrHolder" class="grid h-[168px] w-[168px] place-items-center text-[10px] text-slate-500">QR</div>
+            <div class="shrink-0 text-center">
+              <div class="rounded-2xl bg-white p-2.5 shadow-[0_18px_40px_-24px_rgba(0,0,0,.9)]">
+                <div id="qrHolder" class="grid h-[156px] w-[156px] place-items-center text-[10px] text-slate-500">QR</div>
+              </div>
+              <p class="mt-2 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500">Scan to invite</p>
             </div>
+          </div>
+
+          <!-- fingerprint -->
+          <div class="mt-5 rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-4">
+            <div class="flex items-center justify-between gap-3">
+              <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300/80">Verification fingerprint</p>
+              <p class="text-[10px] text-slate-500">both screens must match</p>
+            </div>
+            <p id="fingerprintBig" class="fp-emoji mt-2">— — — —</p>
           </div>
         </div>
 
-        <!-- Drop zone -->
-        <div id="dropzone" class="glass group rounded-2xl border-2 border-dashed border-slate-700 p-8 text-center transition hover:border-emerald-500/60 hover:bg-slate-900/60">
+        <!-- drop zone -->
+        <div id="dropzone" class="panel group border-2 border-dashed border-violet-500/25 p-8 text-center transition hover:border-violet-400/70 hover:bg-violet-500/[0.06]">
           <input id="fileInput" type="file" class="hidden" />
-          <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-300 transition group-hover:scale-105">
+          <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-violet-500/15 text-violet-200 transition group-hover:scale-105">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-7 w-7"><path d="M12 16V4m0 0L7 9m5-5 5 5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round"/></svg>
           </div>
-          <p class="mt-4 font-display text-base font-semibold text-white">Drop a package here</p>
-          <p class="mt-1 text-xs text-slate-500">or click to browse — nothing is sent until the receiver accepts</p>
-          <button id="browseBtn" class="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/20">Choose File</button>
+          <p id="dropzoneTitle" class="mt-4 font-display text-base font-semibold text-white">Drop a package here</p>
+          <p id="dropzoneHint" class="mt-1 text-xs text-slate-500">or click to browse — nothing is sent until the receiver accepts</p>
+          <button id="browseBtn" type="button" class="mt-4 rounded-xl border border-violet-500/40 bg-violet-500/10 px-4 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/20">Choose File</button>
         </div>
 
-        <!-- Progress -->
-        <div id="progressPanel" class="glass hidden rounded-2xl border border-slate-800 p-5">
+        <!-- progress -->
+        <div id="progressPanel" class="panel hidden p-5">
           <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p id="progressTitle" class="truncate font-display text-sm font-semibold text-white">package.bin</p>
-              <p id="progressSub" class="mt-0.5 text-[11px] text-slate-500">Preparing…</p>
+            <div class="flex min-w-0 items-center gap-3">
+              <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-200">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" stroke-linejoin="round"/><path d="M14 2v6h6" stroke-linejoin="round"/></svg>
+              </span>
+              <div class="min-w-0">
+                <p id="progressTitle" class="truncate font-display text-sm font-semibold text-white">package.bin</p>
+                <p id="progressSub" class="mt-0.5 text-[11px] text-slate-500">Preparing…</p>
+              </div>
             </div>
-            <span id="progressPct" class="font-mono text-sm font-bold text-emerald-300">0%</span>
+            <span id="progressPct" class="font-mono text-sm font-bold text-violet-200">0%</span>
           </div>
-          <div class="mt-3 h-2 overflow-hidden rounded-full bg-slate-800">
-            <div id="progressBar" class="h-full w-0 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-[width] duration-200"></div>
+          <div class="mt-3 h-2 overflow-hidden rounded-full bg-white/[0.07]">
+            <div id="progressBar" class="bar-shine h-full w-0 rounded-full bg-gradient-to-r from-violet-500 via-indigo-400 to-fuchsia-400 transition-[width] duration-200"></div>
           </div>
           <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-slate-400">
             <span id="progressBytes">0 B / 0 B</span>
@@ -234,42 +447,52 @@
         </div>
       </div>
 
-      <!-- RIGHT COLUMN -->
-      <div class="flex flex-col gap-4">
-        <!-- Clipboard beam -->
-        <div class="glass rounded-2xl border border-slate-800 p-5">
-          <div class="flex items-center gap-3">
-            <div class="grid h-9 w-9 place-items-center rounded-lg bg-cyan-500/15 text-cyan-300">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" stroke-linecap="round"/></svg>
+      <!-- RIGHT: beam chat -->
+      <div class="flex flex-col gap-5">
+        <div class="panel flex min-h-[32rem] flex-1 flex-col overflow-hidden">
+          <!-- peer header -->
+          <div class="flex items-center gap-3 border-b border-white/5 px-5 py-4">
+            <span id="chatPeerAvatar" class="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 text-sm font-bold text-white">?</span>
+            <div class="min-w-0">
+              <p id="chatPeerName" class="truncate font-display text-sm font-semibold text-white">Waiting for a peer…</p>
+              <p id="chatPeerStatus" class="text-[11px] text-slate-500">Share the room code to connect</p>
             </div>
-            <div>
-              <h3 class="font-display text-base font-semibold text-white">Quick Clipboard Beam</h3>
-              <p class="text-xs text-slate-500">Text lands on the other device with one-click copy</p>
+            <div class="ml-auto flex shrink-0 items-center gap-2">
+              <span id="clipCount" class="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-slate-500">0 snippets</span>
+              <span id="peerStateChip" class="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-400">
+                <span class="h-1.5 w-1.5 rounded-full bg-slate-600"></span><span id="peerStateText">1 online</span>
+              </span>
             </div>
           </div>
-          <textarea id="clipboardInput" rows="3" spellcheck="false"
-                    class="mt-4 w-full resize-none rounded-xl border border-slate-700 bg-slate-950/70 px-3.5 py-3 text-sm text-slate-200 outline-none transition placeholder:text-slate-600 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
-                    placeholder="Paste a snippet, command, or link…"></textarea>
-          <button id="beamTextBtn" class="mt-3 w-full rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-2.5 font-display text-sm font-bold text-cyan-200 transition hover:bg-cyan-500/20 active:scale-[.99]">
-            Beam Text
-          </button>
+
+          <!-- stream -->
+          <div id="clipboardInbox" class="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-5">
+            <p id="clipEmpty" class="rounded-xl border border-dashed border-white/10 px-3 py-6 text-center text-xs text-slate-600">No snippets received yet.</p>
+          </div>
+
+          <!-- composer -->
+          <div class="flex items-end gap-2 border-t border-white/5 px-4 py-3">
+            <button id="attachBtn" type="button" title="Send a file"
+                    class="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition hover:bg-violet-500/15 hover:text-violet-200">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5"><path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <textarea id="clipboardInput" rows="1" spellcheck="false"
+                      class="max-h-32 min-h-[44px] flex-1 resize-none rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-slate-200 outline-none transition placeholder:text-slate-600 focus:border-violet-500/60 focus:bg-violet-500/[0.06]"
+                      placeholder="Type a message…"></textarea>
+            <button id="beamTextBtn" type="button"
+                    class="violet-btn grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white transition active:scale-95">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5"><path d="m5 12 14-7-5.5 14-2.5-6.5L5 12Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
         </div>
 
-        <!-- Inbox -->
-        <div class="glass rounded-2xl border border-slate-800 p-5">
+        <!-- activity -->
+        <div class="panel p-4">
           <div class="flex items-center justify-between">
-            <h3 class="font-display text-base font-semibold text-white">Inbound snippets</h3>
-            <span id="clipCount" class="rounded-full border border-slate-800 bg-slate-950/60 px-2 py-0.5 font-mono text-[11px] text-slate-500">0</span>
+            <h3 class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Transfer activity</h3>
+            <span class="font-mono text-[10px] text-slate-600">files only</span>
           </div>
-          <div id="clipboardInbox" class="mt-3 flex max-h-64 flex-col gap-2 overflow-y-auto pr-1">
-            <p class="rounded-xl border border-dashed border-slate-800 px-3 py-6 text-center text-xs text-slate-600">No snippets received yet.</p>
-          </div>
-        </div>
-
-        <!-- Activity -->
-        <div class="glass rounded-2xl border border-slate-800 p-5">
-          <h3 class="font-display text-base font-semibold text-white">Activity</h3>
-          <div id="activityLog" class="mt-3 flex max-h-56 flex-col gap-1 overflow-y-auto pr-1 font-mono text-[11px] text-slate-500"></div>
+          <div id="activityLog" class="mt-2 flex max-h-28 flex-col gap-1 overflow-y-auto pr-1 font-mono text-[11px] text-slate-500"></div>
         </div>
       </div>
     </div>
@@ -277,53 +500,53 @@
 </div>
 
 <!-- ══════════ OFFER MODAL ══════════ -->
-<div id="offerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-  <div class="rise w-full max-w-lg rounded-2xl border border-amber-500/40 bg-slate-900/95 p-6 shadow-2xl shadow-amber-500/10">
-    <div class="flex items-start gap-3">
-      <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-300">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-6 w-6"><path d="M12 9v4m0 4h.01M10.3 3.9 2.4 17.5A2 2 0 0 0 4.1 20.5h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </div>
-      <div>
-        <h2 class="font-display text-lg font-bold text-white">Incoming Package</h2>
-        <p class="mt-0.5 text-xs text-slate-400">A peer wants to send you a file. Review before accepting.</p>
+<div id="offerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#050615]/85 p-4 backdrop-blur-sm"
+     role="dialog" aria-modal="true" aria-labelledby="offerModalTitle">
+  <div class="rise panel panel-hi bracket w-full max-w-lg p-6">
+    <div class="flex items-start gap-4">
+      <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-violet-200">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-6 w-6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" stroke-linejoin="round"/><path d="M14 2v6h6" stroke-linejoin="round"/></svg>
+      </span>
+      <div class="min-w-0">
+        <h2 id="offerModalTitle" class="font-display text-lg font-bold text-white">File Transfer Request</h2>
+        <p class="mt-1 text-xs text-slate-400">Someone wants to send you a file. Review before accepting.</p>
       </div>
     </div>
 
-    <div id="modalNetBadge" class="mt-4 inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-950/60 px-3 py-1.5 text-xs font-semibold text-slate-400">
+    <div class="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+      <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">File</p>
+      <p id="offerFileName" class="mt-1 truncate font-mono text-sm text-white">—</p>
+      <p id="offerFileSize" class="mt-0.5 font-mono text-[11px] text-slate-400">—</p>
+      <div class="mt-3 grid grid-cols-1 gap-3 border-t border-white/5 pt-3 sm:grid-cols-2">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Sender</p>
+          <p id="offerSender" class="mt-0.5 font-mono text-sm text-violet-300">—</p>
+        </div>
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">Device</p>
+          <p id="offerDevice" class="mt-0.5 font-mono text-sm text-slate-200">—</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="modalNetBadge" class="mt-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-400">
       <span class="h-1.5 w-1.5 rounded-full bg-slate-600"></span><span id="modalNetText">Network: checking…</span>
     </div>
 
-    <dl class="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-slate-800 bg-slate-950/50 p-4 sm:grid-cols-2">
-      <div>
-        <dt class="text-[10px] uppercase tracking-widest text-slate-500">Sender</dt>
-        <dd id="offerSender" class="mt-0.5 font-mono text-sm text-emerald-300">—</dd>
-      </div>
-      <div>
-        <dt class="text-[10px] uppercase tracking-widest text-slate-500">Device</dt>
-        <dd id="offerDevice" class="mt-0.5 font-mono text-sm text-slate-200">—</dd>
-      </div>
-      <div>
-        <dt class="text-[10px] uppercase tracking-widest text-slate-500">File</dt>
-        <dd id="offerFileName" class="mt-0.5 truncate font-mono text-sm text-slate-200">—</dd>
-      </div>
-      <div>
-        <dt class="text-[10px] uppercase tracking-widest text-slate-500">Size</dt>
-        <dd id="offerFileSize" class="mt-0.5 font-mono text-sm text-slate-200">—</dd>
-      </div>
-      <div class="sm:col-span-2">
-        <dt class="text-[10px] uppercase tracking-widest text-slate-500">Verification fingerprint (must match sender)</dt>
-        <dd id="offerFingerprint" class="mt-1 font-mono text-xl tracking-[0.2em] text-cyan-300">— — — —</dd>
-      </div>
-    </dl>
+    <div class="mt-4 rounded-2xl border border-violet-500/25 bg-violet-500/[0.07] p-4 text-center">
+      <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-violet-300/80">Verification fingerprint — must match the sender's screen</p>
+      <p id="offerFingerprint" class="mt-2 font-mono text-2xl tracking-[0.15em] text-violet-200">— — — —</p>
+    </div>
 
     <div class="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
-      <button id="acceptBtn" class="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-3 font-display text-sm font-bold text-slate-950 transition hover:brightness-110 active:scale-[.99]">
-        Collect Package
+      <button id="acceptBtn" type="button" class="violet-btn flex-1 rounded-xl px-4 py-3 font-display text-sm font-bold text-white transition active:scale-[.99]">
+        Accept
       </button>
-      <button id="declineBtn" class="flex-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 font-display text-sm font-bold text-rose-200 transition hover:bg-rose-500/20 active:scale-[.99]">
-        Decline
+      <button id="declineBtn" type="button" class="flex-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 font-display text-sm font-bold text-rose-200 transition hover:bg-rose-500/20 active:scale-[.99]">
+        Deny
       </button>
     </div>
+    <p class="mt-3 text-center text-[11px] text-slate-600">Esc denies · nothing is sent until you accept</p>
   </div>
 </div>
 
@@ -331,6 +554,7 @@
 <div id="toasts" class="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2"></div>
 
 <script>
+
 (() => {
   'use strict';
 
@@ -338,8 +562,27 @@
   const CHUNK_SIZE = 65536;          // 64 KB per data-channel message
   const HIGH_WATER = 8 * 1024 * 1024; // pause sending above 8 MB queued
   const LOW_WATER  = 1 * 1024 * 1024; // resume below 1 MB queued
-  const STUN_URL   = 'stun:stun.l.google.com:19302';
+  const DEFAULT_ICE_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:openrelay.metered.ca:80' },
+    {
+      urls: 'turn:openrelay.metered.ca:80',
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
+    {
+      urls: 'turn:openrelay.metered.ca:443',
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
+    {
+      urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
+  ];
   const MAX_RECONNECT_ATTEMPTS = 6;   // survives a free-tier cold start
+  const MAX_ICE_RESTART_ATTEMPTS = 3; // bounded ICE recovery, never a reconnect storm
 
   const EMOJIS = ['🦊','🐼','🦉','🐺','🦅','🐙','🦈','🐝','🦄','🐳','🦁','🐨','🐵','🦖','🐢','🦋','🐬','🦩','🐿️','🦦','🐲','🦩','🦜','🐰','🐻','🐯','🐹','🐮','🦃','🐧','🦢','🦕'];
 
@@ -365,6 +608,18 @@
     netTimer: null,
     progressTimer: null,
     pendingOffer: null,
+    peerName: '',
+    lastFocus: null,
+    rtcConfig: { iceServers: DEFAULT_ICE_SERVERS, relayConfigured: false },
+    rtcConfigPromise: null,
+    rtcConfigLoaded: false,
+    iceRestartAttempts: 0,
+    iceRestartTimer: null,
+    restartingIce: false,
+    iceRecoveryNotified: false,
+    relayError: '',
+    routeType: null,
+    iceErrorKeys: new Set(),
     transfer: {
       active: false, mode: null, file: null, fileName: '', total: 0,
       sent: 0, received: 0, speed: 0, startedAt: 0, lastTick: 0, lastBytes: 0,
@@ -447,7 +702,7 @@
   /* ─────────────────────────── UI plumbing ─────────────────────────── */
   function toast(message, kind = 'info') {
     const palette = {
-      info: 'border-slate-700 bg-slate-900/95 text-slate-200',
+      info: 'border-violet-500/30 bg-[#12102e]/95 text-slate-200',
       ok: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200',
       warn: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
       error: 'border-rose-500/40 bg-rose-500/10 text-rose-200',
@@ -464,12 +719,27 @@
     }, 4200);
   }
 
-  function log(message) {
-    const el = document.createElement('div');
-    el.textContent = `· ${message}`;
-    el.className = 'rounded-lg bg-slate-950/50 px-2 py-1';
-    $('activityLog').prepend(el);
-    while ($('activityLog').childElementCount > 60) $('activityLog').lastElementChild.remove();
+  /* System events always land in the beam transcript. File-transfer events
+     mirror into the transfer-activity panel as well, so the two panels never
+     show the same line twice. */
+  function log(message, mirrorToActivity = false) {
+    if (mirrorToActivity) {
+      const el = document.createElement('div');
+      el.textContent = `· ${message}`;
+      el.className = 'rounded-lg border border-white/5 bg-white/[0.03] px-2 py-1';
+      $('activityLog').prepend(el);
+      while ($('activityLog').childElementCount > 60) $('activityLog').lastElementChild.remove();
+    }
+
+    const stream = $('clipboardInbox');
+    if (!stream) return;
+    const empty = $('clipEmpty');
+    if (empty) empty.remove();
+    const line = document.createElement('div');
+    line.className = 'sys-line';
+    line.textContent = `· ${message}`;
+    stream.prepend(line);
+    while (stream.childElementCount > 80) stream.lastElementChild.remove();
   }
 
   function setStatus(text, kind = 'wait') {
@@ -483,6 +753,7 @@
     state.netType = type;
     const local = type === 'local';
     const external = type === 'external';
+    const externalRelay = type === 'external-relay';
 
     const header = $('netBadgeHeader');
     const headerText = $('netBadgeHeaderText');
@@ -490,38 +761,111 @@
     const modalText = $('modalNetText');
 
     if (local) {
-      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-300';
+      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-[11px] font-semibold text-violet-200';
       headerText.textContent = 'Same Local Wi-Fi';
       header.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400';
+    } else if (externalRelay) {
+      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-200';
+      headerText.textContent = '⚠️ External Network (TURN Relayed)';
+      header.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
     } else if (external) {
-      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-300';
+      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-200';
       headerText.textContent = '⚠️ External Network';
       header.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
     } else {
-      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-[11px] font-semibold text-slate-400';
+      header.className = 'inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-400';
       headerText.textContent = 'Network: idle';
       header.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-slate-600';
     }
 
     if (local) {
-      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300';
+      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-200';
       modalText.textContent = 'Same Local Wi-Fi';
       modal.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-emerald-400';
+    } else if (externalRelay) {
+      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200';
+      modalText.textContent = '⚠️ External Network (TURN Relayed)';
+      modal.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
     } else if (external) {
-      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300';
+      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200';
       modalText.textContent = '⚠️ External Network';
       modal.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-amber-400';
     } else {
-      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-950/60 px-3 py-1.5 text-xs font-semibold text-slate-400';
+      modal.className = 'mt-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-400';
       modalText.textContent = 'Network: checking…';
       modal.firstElementChild.className = 'h-1.5 w-1.5 rounded-full bg-slate-600';
     }
+
+    if (state.peerName) $('chatPeerStatus').textContent = peerStatusLine();
   }
 
   function paintFingerprint() {
     const value = state.fingerprint || '— — — —';
     $('fingerprintChip').textContent = `Fingerprint: ${value}`;
     $('offerFingerprint').textContent = value;
+    $('fingerprintBig').textContent = value;
+  }
+
+  function networkLabel() {
+    if (state.netType === 'local') return 'Same Local Wi-Fi';
+    if (state.netType === 'external-relay') return '⚠️ External Network (TURN Relayed)';
+    if (state.netType === 'external') return '⚠️ External Network';
+    return 'checking the path…';
+  }
+
+  function peerStatusLine() {
+    const live = state.dc && state.dc.readyState === 'open';
+    return live ? `Online · ${networkLabel()}` : 'Negotiating the encrypted channel…';
+  }
+
+  function setPeerIdentity(name) {
+    const peer = (name || '').trim() || 'Remote peer';
+    state.peerName = peer;
+    $('peerNameChip').textContent = `Peer: ${peer}`;
+    $('chatPeerName').textContent = peer;
+    $('chatPeerAvatar').textContent = peer.slice(0, 1).toUpperCase();
+    $('chatPeerStatus').textContent = peerStatusLine();
+  }
+
+  function setPeerPresence(online, connected) {
+    const chip = $('peerStateChip');
+    chip.className = connected
+      ? 'inline-flex items-center gap-1.5 rounded-full border border-violet-500/35 bg-violet-500/10 px-3 py-1.5 text-[11px] font-semibold text-violet-200'
+      : 'inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-400';
+    chip.firstElementChild.className = `h-1.5 w-1.5 rounded-full ${connected ? 'bg-emerald-400 pulse-dot' : 'bg-slate-600'}`;
+    $('peerStateText').textContent = `${online} online`;
+  }
+
+  function setPeerReady(ready) {
+    const zone = $('dropzone');
+    zone.classList.toggle('peer-wait', !ready);
+    $('dropzoneTitle').textContent = ready ? 'Drop a package here' : 'Waiting for the peer…';
+    $('dropzoneHint').textContent = ready
+      ? 'or click to browse — nothing is sent until the receiver accepts'
+      : 'the beam opens the moment the other peer joins';
+  }
+
+  function syncCodeCells() {
+    const cells = $('codeCells');
+    if (!cells) return;
+    const digits = ($('joinCode').value || '').replace(/\D/g, '').slice(0, 4);
+    Array.from(cells.children).forEach((cell, index) => {
+      const char = digits[index] || '';
+      cell.textContent = char;
+      cell.classList.toggle('filled', Boolean(char));
+    });
+  }
+
+  function paintAvatarBadge() {
+    const name = ($('username').value || state.username || '').trim() || 'DB';
+    $('avatarBadge').textContent = name.slice(0, 2).toUpperCase();
+  }
+
+  function refreshClipCount() {
+    const inbox = $('clipboardInbox');
+    if (!inbox) return;
+    const count = inbox.querySelectorAll('[data-beam]').length;
+    $('clipCount').textContent = `${count} snippet${count === 1 ? '' : 's'}`;
   }
 
   /* ─────────────────────────── signaling ─────────────────────────── */
@@ -596,6 +940,7 @@
     switch (message.type) {
       case 'PEER_JOINED':
         if (state.pc) return;           // already paired
+        setPeerIdentity(message.peerName);
         log(`${message.peerName || 'A peer'} joined`);
         startOffer();
         break;
@@ -607,6 +952,12 @@
         break;
       case 'ICE_CANDIDATE':
         handleRemoteCandidate(message.candidate);
+        break;
+      case 'RESTART_ICE':
+        if (state.isOfferer && state.pc) {
+          log('Peer requested a fresh network route');
+          restartOffer();
+        }
         break;
       case 'PEER_LEFT':
         log(`${message.peerName || 'The peer'} left the room`);
@@ -633,29 +984,118 @@
   }
 
   /* ─────────────────────────── WebRTC ─────────────────────────── */
+  function sanitizeIceServers(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, 16).map((entry) => {
+      if (!entry || typeof entry !== 'object') return null;
+      const input = Array.isArray(entry.urls) ? entry.urls : [entry.urls];
+      const urls = input.filter((url) => typeof url === 'string' && /^(stun|stuns|turn|turns):/i.test(url)).slice(0, 16);
+      if (!urls.length) return null;
+      const server = { urls };
+      if (urls.some((url) => /^turns?:/i.test(url))) {
+        if (typeof entry.username === 'string') server.username = entry.username;
+        if (typeof entry.credential === 'string') server.credential = entry.credential;
+      }
+      return server;
+    }).filter(Boolean);
+  }
+
+  /* Fetch TURN before signaling. A 4 s cap keeps a dead config endpoint from
+     trapping the room in "connecting"; direct P2P remains the fallback. */
+  async function ensureRtcConfig() {
+    if (state.rtcConfigLoaded) return state.rtcConfig;
+    if (state.rtcConfigPromise) return state.rtcConfigPromise;
+
+    state.rtcConfigPromise = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      try {
+        const response = await fetch('/rtc-config', { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) throw new Error(`rtc-config HTTP ${response.status}`);
+        const payload = await response.json();
+        const iceServers = sanitizeIceServers(payload.iceServers);
+        if (!iceServers.length) throw new Error('rtc-config returned no ICE servers');
+        state.rtcConfig = {
+          iceServers,
+          relayConfigured: payload.relayConfigured === true
+            || iceServers.some((server) => server.urls.some((url) => /^turns?:/i.test(url))),
+        };
+        state.rtcConfigLoaded = true;
+      } catch (err) {
+        console.warn('DropBeam is using its STUN-only fallback:', err.message);
+        state.rtcConfig = { iceServers: DEFAULT_ICE_SERVERS, relayConfigured: false };
+      } finally {
+        clearTimeout(timeout);
+      }
+      return state.rtcConfig;
+    })();
+
+    const config = await state.rtcConfigPromise;
+    state.rtcConfigPromise = null;
+    return config;
+  }
+
   function createPeerConnection() {
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN_URL }] });
+    const pc = new RTCPeerConnection({
+      iceServers: state.rtcConfig.iceServers,
+      iceCandidatePoolSize: 4,
+    });
     state.pc = pc;
 
     pc.onicecandidate = (event) => {
-      if (!event.candidate) return;
+      if (state.pc !== pc || !event.candidate) return;
       const candidate = event.candidate.toJSON ? event.candidate.toJSON() : event.candidate;
       sendSignal({ type: 'ICE_CANDIDATE', candidate });
     };
-    pc.oniceconnectionstatechange = () => { updateConnectionStatus(); inspectNetwork(); };
+    pc.onicecandidateerror = (event) => {
+      if (state.pc !== pc) return;
+      const url = event.url || 'ICE server';
+      const code = event.errorCode || 0;
+      const key = `${url}|${code}`;
+      if (state.iceErrorKeys.has(key)) return;
+      state.iceErrorKeys.add(key);
+      if (/^turns?:/i.test(url)) state.relayError = `TURN relay error ${code || 'unknown'}`;
+      log(`${/^turns?:/i.test(url) ? 'TURN' : 'STUN'} candidate error ${code || '?'} (${url})`);
+    };
+    pc.oniceconnectionstatechange = () => {
+      if (state.pc !== pc) return;
+      updateConnectionStatus();
+      inspectNetwork();
+      if (pc.iceConnectionState === 'failed') scheduleIceRecovery(pc);
+    };
     pc.onconnectionstatechange = () => {
+      if (state.pc !== pc) return;
       updateConnectionStatus();
       if (pc.connectionState === 'connected') {
+        clearIceRestartTimer();
+        state.iceRestartAttempts = 0;
+        state.iceRecoveryNotified = false;
+        state.relayError = '';
         setStatus('Encrypted channel live', 'ok');
+        setPeerReady(true);
+        setPeerPresence(2, true);
+        $('chatPeerStatus').textContent = peerStatusLine();
         inspectNetwork();
         startNetworkMonitor();
+      } else if (pc.connectionState === 'failed') {
+        scheduleIceRecovery(pc);
+      } else if (pc.connectionState === 'disconnected' && !state.iceRestartTimer) {
+        // `disconnected` is often transient; give ICE five seconds to recover.
+        state.iceRestartTimer = setTimeout(() => {
+          state.iceRestartTimer = null;
+          if (state.pc === pc && pc.connectionState === 'disconnected') scheduleIceRecovery(pc);
+        }, 5000);
       }
     };
-    pc.ondatachannel = (event) => { attachDataChannel(event.channel); };
+    pc.ondatachannel = (event) => {
+      if (state.pc === pc) attachDataChannel(event.channel);
+    };
     return pc;
   }
 
   async function startOffer() {
+    if (state.pc) return;
+    await ensureRtcConfig();
     if (state.pc) return;
     const pc = createPeerConnection();
     state.isOfferer = true;
@@ -673,12 +1113,42 @@
     }
   }
 
+  async function restartOffer() {
+    const pc = state.pc;
+    if (!pc || !state.isOfferer || state.restartingIce) return;
+    state.restartingIce = true;
+    clearIceRestartTimer();
+    try {
+      setStatus('Retrying the encrypted network route…', 'wait');
+      pc.restartIce();
+      const offer = await pc.createOffer({ iceRestart: true });
+      if (state.pc !== pc) return;
+      await pc.setLocalDescription(offer);
+      const sdp = pc.localDescription.sdp;
+      state.fingerprint = fingerprintFor(state.room, sdp);
+      paintFingerprint();
+      sendSignal({ type: 'OFFER', sdp, name: state.username, iceRestart: true });
+      log('Sent a fresh ICE offer');
+    } catch (err) {
+      console.error('ICE restart failed', err);
+      state.restartingIce = false;
+      if (state.pc === pc) scheduleIceRecovery(pc);
+    } finally {
+      state.restartingIce = false;
+    }
+  }
+
   async function handleOffer(message) {
     if (state.pc && state.isOfferer) return;   // glare guard
+    // A fresh OFFER also arrives after an ICE restart. Drop the failed transport
+    // before answering, but keep room membership, identity and transfer history.
+    clearIceRestartTimer();
+    closePeerTransport();
+    state.iceRecoveryNotified = false;
+    state.restartingIce = false;
     const pc = createPeerConnection();
     state.isOfferer = false;
-    state.peerName = message.name || 'Remote peer';
-    $('peerNameChip').textContent = `Peer: ${state.peerName}`;
+    setPeerIdentity(message.name);
     try {
       await pc.setRemoteDescription({ type: 'offer', sdp: message.sdp });
       state.fingerprint = fingerprintFor(state.room, message.sdp);
@@ -696,6 +1166,7 @@
   async function handleAnswer(message) {
     const pc = state.pc;
     if (!pc) return;
+    setPeerIdentity(message.name || state.peerName);
     try {
       await pc.setRemoteDescription({ type: 'answer', sdp: message.sdp });
       await flushCandidates();
@@ -725,8 +1196,108 @@
     if (!pc) return;
     if (pc.connectionState === 'connected') setStatus('Encrypted channel live', 'ok');
     else if (pc.connectionState === 'connecting') setStatus('Negotiating peer connection…', 'wait');
-    else if (pc.connectionState === 'failed') { setStatus('Connection failed', 'error'); toast('Peer connection failed.', 'error'); }
-    else if (pc.connectionState === 'disconnected') setStatus('Peer disconnected', 'error');
+    else if (pc.connectionState === 'failed') setStatus('P2P route failed — preparing a retry…', 'error');
+    else if (pc.connectionState === 'disconnected') setStatus('Peer route interrupted', 'error');
+  }
+
+  function clearIceRestartTimer() {
+    if (state.iceRestartTimer) {
+      clearTimeout(state.iceRestartTimer);
+      state.iceRestartTimer = null;
+    }
+  }
+
+  function closePeerTransport() {
+    clearIceRestartTimer();
+    stopNetworkMonitor();
+    const dc = state.dc;
+    const pc = state.pc;
+    state.dc = null;
+    state.pc = null;
+    if (dc) { try { dc.close(); } catch { /* already closed */ } }
+    if (pc) { try { pc.close(); } catch { /* already closed */ } }
+    state.pendingCandidates = [];
+  }
+
+  function scheduleIceRecovery(pc) {
+    if (state.pc !== pc || !state.room || state.restartingIce) return;
+    if (pc.connectionState === 'connected' || (state.dc && state.dc.readyState === 'open')) {
+      clearIceRestartTimer();
+      return;
+    }
+    if (state.iceRestartTimer) return;
+
+    if (state.iceRestartAttempts >= MAX_ICE_RESTART_ATTEMPTS) {
+      const message = state.relayError
+        ? 'The TURN relay is unreachable. Check its service and credentials, then rejoin.'
+        : state.rtcConfig.relayConfigured
+          ? 'The peer route failed after 3 retries. Leave and rejoin the room to try again.'
+          : 'Direct P2P is blocked between these networks. The server needs a TURN relay.';
+      setStatus(message, 'error');
+      if (!state.iceRecoveryNotified) {
+        toast(message, 'error');
+        state.iceRecoveryNotified = true;
+      }
+      return;
+    }
+
+    state.iceRestartAttempts += 1;
+    const attempt = state.iceRestartAttempts;
+    if (!state.iceRecoveryNotified) {
+      const message = state.rtcConfig.relayConfigured
+        ? 'The peer route failed. Retrying with STUN and TURN…'
+        : 'The direct route failed. Retrying; some network pairs also require a TURN relay.';
+      toast(message, 'warn');
+      state.iceRecoveryNotified = true;
+    }
+    setStatus(`Network route failed — retry ${attempt}/${MAX_ICE_RESTART_ATTEMPTS}…`, 'error');
+
+    const delay = Math.min(1500 * (2 ** (attempt - 1)), 8000);
+    state.iceRestartTimer = setTimeout(() => {
+      state.iceRestartTimer = null;
+      if (state.pc !== pc) return;
+      if (state.isOfferer) {
+        restartOffer();
+        return;
+      }
+
+      // Only the offerer creates a replacement OFFER. The answerer asks for one
+      // and arms a watchdog in case the request or the reply is lost.
+      setStatus('Asking the peer for a fresh network route…', 'wait');
+      if (!sendSignal({ type: 'RESTART_ICE' })) {
+        scheduleIceRecovery(pc);
+        return;
+      }
+      state.iceRestartTimer = setTimeout(() => {
+        state.iceRestartTimer = null;
+        if (state.pc === pc && pc.connectionState !== 'connected') scheduleIceRecovery(pc);
+      }, 5000);
+    }, delay);
+  }
+
+  function peerChannelProblem() {
+    if (!state.peerName) return 'No peer has joined yet — share the room code first.';
+    if (state.dc && state.dc.readyState === 'connecting') {
+      return 'Still opening the encrypted channel — wait for “Encrypted channel live”.';
+    }
+    if (state.pc && ['new', 'checking', 'connecting'].includes(state.pc.iceConnectionState)) {
+      return 'Still finding a network route to the peer — try again in a few seconds.';
+    }
+    if (state.relayError) {
+      return 'The TURN relay could not be reached. Check its service and credentials, then retry.';
+    }
+    if (!state.rtcConfig.relayConfigured) {
+      return 'Direct P2P was blocked between these networks. The server needs a TURN relay for this connection.';
+    }
+    return 'The encrypted peer channel is closed. Leave and rejoin the room, then retry.';
+  }
+
+  function requireOpenChannel() {
+    if (state.dc && state.dc.readyState === 'open') return true;
+    const message = peerChannelProblem();
+    setStatus(message, 'error');
+    toast(message, 'error');
+    return false;
   }
 
   async function inspectNetwork() {
@@ -765,13 +1336,16 @@
     // cannot answer this — it is 'host' on both sides of an internet connection.
     let kind;
     if (remoteType === 'host' || remoteType === 'prflx') kind = 'local';
-    else if (remoteType === 'srflx' || remoteType === 'relay') kind = 'external';
+    else if (remoteType === 'relay') kind = 'external-relay';
+    else if (remoteType === 'srflx') kind = 'external';
     else kind = localType === 'host' ? 'local' : 'external';
 
     const previous = state.netType;
+    const previousRoute = state.routeType;
+    state.routeType = (localType === 'relay' || remoteType === 'relay') ? 'relay' : 'direct';
     setNetworkType(kind);
-    if (previous !== kind && (localType || remoteType)) {
-      log(`Path: local=${localType || '?'} → remote=${remoteType || '?'}`);
+    if ((previous !== kind || previousRoute !== state.routeType) && (localType || remoteType)) {
+      log(`Path: local=${localType || '?'} → remote=${remoteType || '?'}${state.routeType === 'relay' ? ' (TURN relay)' : ''}`);
     }
   }
 
@@ -789,15 +1363,27 @@
     state.dc = channel;
     channel.binaryType = 'arraybuffer';
     channel.onopen = () => {
+      if (state.dc !== channel) return;
+      clearIceRestartTimer();
+      state.iceRestartAttempts = 0;
+      state.iceRecoveryNotified = false;
+      state.relayError = '';
       setStatus('Encrypted channel live', 'ok');
       $('dropzone').classList.remove('opacity-40', 'pointer-events-none');
+      setPeerReady(true);
+      setPeerPresence(2, true);
+      $('chatPeerStatus').textContent = peerStatusLine();
       inspectNetwork();
       startNetworkMonitor();
       log('Data channel open');
     };
-    channel.onclose = () => { setStatus('Peer channel closed', 'error'); };
+    channel.onclose = () => {
+      if (state.dc === channel) setStatus('Peer channel closed', 'error');
+    };
     channel.onerror = (event) => console.warn('Data channel error', event);
-    channel.onmessage = (event) => handleChannelMessage(event.data);
+    channel.onmessage = (event) => {
+      if (state.dc === channel) handleChannelMessage(event.data);
+    };
   }
 
   function sendData(payload) {
@@ -828,10 +1414,7 @@
   /* ─────────────────────────── file transfer ─────────────────────────── */
   function queueFile(file) {
     if (!file) return;
-    if (!state.dc || state.dc.readyState !== 'open') {
-      toast('The peer channel is not open yet — wait for the peer to join.', 'error');
-      return;
-    }
+    if (!requireOpenChannel()) return;
     if (state.transfer.active) {
       toast('A transfer is already running.', 'warn');
       return;
@@ -861,21 +1444,21 @@
       networkType: state.netType,
     });
     setStatus('Waiting for receiver to accept the package…', 'wait');
-    log(`Offered ${file.name} (${humanSize(file.size)})`);
+    log(`Offered ${file.name} (${humanSize(file.size)})`, true);
   }
 
   async function onTransferAccepted() {
     const t = state.transfer;
     if (t.mode !== 'sending' || !t.file) return;
     setStatus('Sending package…', 'ok');
-    log('Receiver accepted — streaming');
+    log('Receiver accepted — streaming', true);
     await streamFile();
   }
 
   function onTransferDeclined() {
     window.alert('Transfer declined by receiver');
     toast('Transfer declined by receiver', 'error');
-    log('Receiver declined the package');
+    log('Receiver declined the package', true);
     resetTransfer();
     setStatus('Encrypted channel live', 'ok');
   }
@@ -953,7 +1536,9 @@
     const modal = $('offerModal');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
-    log(`Incoming offer: ${message.fileName}`);
+    state.lastFocus = document.activeElement;
+    $('acceptBtn').focus();
+    log(`Incoming offer: ${message.fileName}`, true);
   }
 
   async function acceptOffer() {
@@ -992,14 +1577,14 @@
     showProgress(t.fileName, t.total, 'receiving');
     sendData({ type: 'TRANSFER_ACCEPTED', name: state.username });
     setStatus('Receiving package…', 'ok');
-    log('Accepted the package — receiving');
+    log('Accepted the package — receiving', true);
   }
 
   function declineOffer() {
     hideOfferModal();
     sendData({ type: 'TRANSFER_DECLINED', name: state.username });
     toast('Package declined.', 'info');
-    log('Declined the incoming package');
+    log('Declined the incoming package', true);
   }
 
   function hideOfferModal() {
@@ -1007,6 +1592,10 @@
     modal.classList.add('hidden');
     modal.classList.remove('flex');
     state.pendingOffer = null;
+    if (state.lastFocus && typeof state.lastFocus.focus === 'function') {
+      try { state.lastFocus.focus(); } catch { /* element is gone */ }
+    }
+    state.lastFocus = null;
   }
 
   function onBinaryChunk(buffer) {
@@ -1064,7 +1653,7 @@
     $('progressSpeed').textContent = '— MB/s';
     $('progressEta').textContent = 'Complete';
     setStatus('Encrypted channel live', 'ok');
-    log(`Received ${t.fileName}`);
+    log(`Received ${t.fileName}`, true);
     t.active = false;
     t.mode = null;
   }
@@ -1126,42 +1715,68 @@
     const field = $('clipboardInput');
     const text = field.value.trim();
     if (!text) { toast('Type something to beam.', 'warn'); return; }
-    if (!state.dc || state.dc.readyState !== 'open') {
-      toast('The peer channel is not open yet.', 'error');
-      return;
-    }
+    if (!requireOpenChannel()) return;
     sendData({ type: 'CLIPBOARD_TEXT', text, senderName: state.username });
     field.value = '';
+    appendOutgoingBubble(text);
     log('Text beamed to peer');
     toast('Text beamed.', 'ok');
   }
 
-  function onClipboardText(message) {
+  function appendOutgoingBubble(text) {
     const inbox = $('clipboardInbox');
-    const empty = inbox.querySelector('p');
+    if (!inbox) return;
+    const empty = $('clipEmpty');
     if (empty) empty.remove();
 
     const card = document.createElement('div');
-    card.className = 'rise rounded-xl border border-slate-800 bg-slate-950/60 p-3';
+    card.className = 'rise beam-bubble bubble-out self-end max-w-[86%] px-3.5 py-2.5';
+    card.dataset.beam = 'out';
 
-    const head = document.createElement('div');
-    head.className = 'flex items-center justify-between gap-2';
     const who = document.createElement('span');
-    who.className = 'font-mono text-[11px] text-emerald-400';
-    who.textContent = message.senderName || 'peer';
-    const copy = document.createElement('button');
-    copy.className = 'rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-bold text-cyan-200 transition hover:bg-cyan-500/20';
-    copy.textContent = 'Copy';
-    copy.addEventListener('click', () => copyText(message.text, copy));
-    head.append(who, copy);
+    who.className = 'font-mono text-[10px] font-semibold uppercase tracking-widest text-white/70';
+    who.textContent = state.username;
 
     const body = document.createElement('p');
-    body.className = 'mt-2 whitespace-pre-wrap break-words text-sm text-slate-200';
+    body.className = 'mt-1 whitespace-pre-wrap break-words text-sm text-white';
+    body.textContent = text;
+
+    const copy = document.createElement('button');
+    copy.className = 'mt-2 rounded-lg border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-white/20';
+    copy.textContent = 'Copy';
+    copy.addEventListener('click', () => copyText(text, copy));
+
+    card.append(who, body, copy);
+    inbox.prepend(card);
+    refreshClipCount();
+  }
+
+  function onClipboardText(message) {
+    const inbox = $('clipboardInbox');
+    if (!inbox) return;
+    const empty = $('clipEmpty');
+    if (empty) empty.remove();
+
+    const card = document.createElement('div');
+    card.className = 'rise beam-bubble bubble-in self-start max-w-[86%] px-3.5 py-2.5';
+    card.dataset.beam = 'in';
+
+    const who = document.createElement('span');
+    who.className = 'font-mono text-[10px] font-semibold uppercase tracking-widest text-violet-300/80';
+    who.textContent = message.senderName || 'peer';
+
+    const body = document.createElement('p');
+    body.className = 'mt-1 whitespace-pre-wrap break-words text-sm text-slate-100';
     body.textContent = message.text;
 
-    card.append(head, body);
+    const copy = document.createElement('button');
+    copy.className = 'mt-2 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-[11px] font-bold text-violet-200 transition hover:bg-violet-500/20';
+    copy.textContent = 'Copy';
+    copy.addEventListener('click', () => copyText(message.text, copy));
+
+    card.append(who, body, copy);
     inbox.prepend(card);
-    $('clipCount').textContent = String(inbox.childElementCount);
+    refreshClipCount();
     toast('New clipboard snippet received.', 'ok');
   }
 
@@ -1206,7 +1821,7 @@
     }
   }
 
-  function enterRoom(code) {
+  async function enterRoom(code) {
     const clean = String(code || '').replace(/\D/g, '').slice(0, 4);
     if (clean.length !== 4) {
       toast('Room codes are exactly 4 digits.', 'error');
@@ -1221,6 +1836,12 @@
     $('peerNameChip').textContent = 'Peer: waiting…';
     $('fingerprintChip').textContent = 'Fingerprint: —';
     paintFingerprint();
+    syncCodeCells();
+    setPeerReady(false);
+    setPeerPresence(1, false);
+    $('chatPeerName').textContent = 'Waiting for a peer…';
+    $('chatPeerStatus').textContent = 'Share the room code to connect';
+    $('chatPeerAvatar').textContent = '?';
     renderQr(clean);
 
     $('lobby').classList.add('hidden');
@@ -1229,6 +1850,9 @@
 
     history.replaceState(null, '', `${location.pathname}?room=${clean}`);
     log(`Room ${clean} opened`);
+    showWakeIndicator('Preparing the network route…');
+    await ensureRtcConfig();
+    if (state.room !== clean) return; // left while the ICE configuration loaded
     openSignaling(clean);
   }
 
@@ -1253,16 +1877,26 @@
   }
 
   function resetPeer() {
-    stopNetworkMonitor();
-    if (state.dc) { try { state.dc.close(); } catch { /* ignore */ } state.dc = null; }
-    if (state.pc) { try { state.pc.close(); } catch { /* ignore */ } state.pc = null; }
+    closePeerTransport();
     state.isOfferer = false;
-    state.pendingCandidates = [];
+    state.restartingIce = false;
+    state.iceRestartAttempts = 0;
+    state.iceRecoveryNotified = false;
+    state.relayError = '';
+    state.routeType = null;
+    state.peerName = '';
+    state.iceErrorKeys.clear();
     state.fingerprint = '';
     state.netType = 'unknown';
     setNetworkType('unknown');
     paintFingerprint();
     $('dropzone').classList.remove('opacity-40', 'pointer-events-none');
+    setPeerReady(false);
+    setPeerPresence(1, false);
+    $('peerNameChip').textContent = 'Peer: waiting…';
+    $('chatPeerName').textContent = 'Waiting for a peer…';
+    $('chatPeerStatus').textContent = 'Share the room code to connect';
+    $('chatPeerAvatar').textContent = '?';
   }
 
   /* ─────────────────────────── PWA ─────────────────────────── */
@@ -1275,8 +1909,8 @@
   function setupInstallPrompt() {
     const button = $('installBtn');
     const label = $('installLabel');
-    const idleStyle = 'inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:bg-slate-800';
-    const readyStyle = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20';
+    const idleStyle = 'inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:bg-white/10';
+    const readyStyle = 'inline-flex items-center gap-1.5 rounded-full border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-[11px] font-semibold text-violet-200 transition hover:bg-violet-500/20';
 
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
@@ -1337,6 +1971,7 @@
     const input = $('fileInput');
     const zone = $('dropzone');
     $('browseBtn').addEventListener('click', (event) => { event.stopPropagation(); input.click(); });
+    $('attachBtn').addEventListener('click', (event) => { event.stopPropagation(); input.click(); });
     zone.addEventListener('click', () => input.click());
     input.addEventListener('change', () => {
       if (input.files && input.files[0]) queueFile(input.files[0]);
@@ -1344,11 +1979,11 @@
     });
     ['dragenter', 'dragover'].forEach((name) => zone.addEventListener(name, (event) => {
       event.preventDefault();
-      zone.classList.add('border-emerald-500', 'bg-emerald-500/5');
+      zone.classList.add('border-violet-400', 'bg-violet-500/[0.07]');
     }));
     ['dragleave', 'drop'].forEach((name) => zone.addEventListener(name, (event) => {
       event.preventDefault();
-      zone.classList.remove('border-emerald-500', 'bg-emerald-500/5');
+      zone.classList.remove('border-violet-400', 'bg-violet-500/[0.07]');
     }));
     zone.addEventListener('drop', (event) => {
       const files = event.dataTransfer && event.dataTransfer.files;
@@ -1362,15 +1997,37 @@
     if (!name) { name = randomUsername(); localStorage.setItem('dropbeam.name', name); }
     $('username').value = name;
     state.username = name;
+    paintAvatarBadge();
     $('username').addEventListener('input', (event) => {
       state.username = event.target.value.slice(0, 40);
       localStorage.setItem('dropbeam.name', state.username);
+      paintAvatarBadge();
     });
 
     // prefill the join code from ?room=XXXX
     const params = new URLSearchParams(location.search);
     const roomParam = params.get('room');
     if (roomParam) $('joinCode').value = roomParam.replace(/\D/g, '').slice(0, 4);
+    syncCodeCells();
+
+    $('joinCode').addEventListener('input', (event) => {
+      const field = event.target;
+      const digits = field.value.replace(/\D/g, '').slice(0, 4);
+      if (field.value !== digits) {
+        const caret = field.selectionStart || 0;
+        field.value = digits;
+        const next = Math.min(caret, digits.length);
+        try { field.setSelectionRange(next, next); } catch { /* input does not support it */ }
+      }
+      syncCodeCells();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !$('offerModal').classList.contains('hidden')) {
+        event.preventDefault();
+        declineOffer();
+      }
+    });
 
     $('createRoomBtn').addEventListener('click', createRoom);
     $('joinRoomBtn').addEventListener('click', () => enterRoom($('joinCode').value));
@@ -1404,12 +2061,16 @@
     setNetworkType('unknown');
     paintFingerprint();
     setStatus('Idle', 'wait');
+    setPeerPresence(1, false);
+    setPeerReady(false);
+    paintAvatarBadge();
     log('DropBeam ready');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
+
 </script>
 </body>
 </html>
