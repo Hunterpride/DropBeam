@@ -513,6 +513,11 @@
       </div>
     </div>
 
+    <!-- Malware Shield: Critical Warning Banner -->
+    <div id="offerWarningBanner" class="mt-4 hidden">
+      <!-- Filled dynamically based on threat level -->
+    </div>
+
     <div class="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
       <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">File</p>
       <p id="offerFileName" class="mt-1 truncate font-mono text-sm text-white">—</p>
@@ -529,6 +534,19 @@
       </div>
     </div>
 
+    <!-- Malware Shield: SHA-256 + VirusTotal link -->
+    <div id="offerHashRow" class="mt-4 hidden">
+      <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">SHA-256</p>
+      <div class="mt-2 flex items-center gap-2 flex-wrap">
+        <code id="offerHash" class="flex-1 min-w-0 font-mono text-[11px] text-violet-200 bg-white/[0.03] px-2 py-1 rounded break-all"></code>
+        <a id="offerVirusTotalLink" href="#" target="_blank" rel="noopener"
+           class="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-1.5 text-[11px] font-semibold text-violet-200 transition hover:bg-violet-500/20 whitespace-nowrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span>Scan on VirusTotal</span>
+        </a>
+      </div>
+    </div>
+
     <div id="modalNetBadge" class="mt-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-400">
       <span class="h-1.5 w-1.5 rounded-full bg-slate-600"></span><span id="modalNetText">Network: checking…</span>
     </div>
@@ -540,10 +558,14 @@
 
     <div class="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
       <button id="acceptBtn" type="button" class="violet-btn flex-1 rounded-xl px-4 py-3 font-display text-sm font-bold text-white transition active:scale-[.99]">
-        Accept
+        Collect Package
       </button>
       <button id="declineBtn" type="button" class="flex-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 font-display text-sm font-bold text-rose-200 transition hover:bg-rose-500/20 active:scale-[.99]">
         Deny
+      </button>
+      <!-- Malware Shield: Report Hacker button -->
+      <button id="reportHackerBtn" type="button" class="hidden flex-1 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 font-display text-sm font-bold text-rose-200 transition hover:bg-rose-500/20 active:scale-[.99]">
+        🚩 Report Hacker
       </button>
     </div>
     <p class="mt-3 text-center text-[11px] text-slate-600">Esc denies · nothing is sent until you accept</p>
@@ -591,6 +613,108 @@
 
   const $ = (id) => document.getElementById(id);
 
+  /* ─────────────────────────── constants ─────────────────────────── */
+  const FLAGGED_NAME = '⚠️ LikelyHacker — DO NOT ACCEPT';
+  const DANGEROUS_EXTS = new Set([
+    '.exe', '.msi', '.bat', '.cmd', '.scr', '.apk', '.sh', '.ps1', '.vbs', '.jar', '.com',
+  ]);
+  const SAFE_EXTS = new Set([
+    '.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.txt', '.mp4', '.mp3', '.docx', '.zip',
+  ]);
+  const MAGIC_BYTES = {
+    'MZ': 'Windows PE (EXE/DLL)',
+    'ELF': 'Linux ELF',
+    'MACH-O': 'macOS Mach-O',
+    '#!': 'Shell Script',
+  };
+
+  /* ─────────────────────────── helpers ─────────────────────────── */
+  function generateUUID() {
+    // RFC4122 v4 compliant UUID
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
+  function getDeviceFingerprint() {
+    let fp = localStorage.getItem('dropbeam_fp');
+    if (!fp) {
+      fp = generateUUID();
+      localStorage.setItem('dropbeam_fp', fp);
+    }
+    return fp;
+  }
+
+  /* ─────────────────────────── malware shield ─────────────────────────── */
+  async function scanFileForThreats(file) {
+    const result = {
+      sha256: null,
+      isDangerousExt: false,
+      isSpoofed: false,
+      detectedMagicType: null,
+      isFlagged: false, // will be set by server via PEER_JOINED/FLAGGED
+    };
+
+    // Check dangerous extension
+    const ext = '.' + file.name.split('.').pop()?.toLowerCase() || '';
+    result.isDangerousExt = DANGEROUS_EXTS.has(ext);
+
+    // Check double extension (e.g., .pdf.exe)
+    const nameLower = file.name.toLowerCase();
+    const doubleExtMatch = nameLower.match(/\.(pdf|jpg|jpeg|png|gif|webp|txt|mp4|mp3|docx|zip)\.(exe|msi|bat|cmd|scr|apk|sh|ps1|vbs|jar|com)$/i);
+    if (doubleExtMatch) {
+      result.isSpoofed = true;
+      result.detectedMagicType = 'Double Extension';
+    }
+
+    // Read first 8 bytes for magic bytes detection
+    try {
+      const header = await file.slice(0, 8).arrayBuffer();
+      const bytes = new Uint8Array(header);
+      const hex = Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
+      const ascii = String.fromCharCode(...bytes.filter((b) => b >= 32 && b <= 126));
+
+      // Check magic bytes
+      if (bytes[0] === 0x4D && bytes[1] === 0x5A) { // MZ
+        result.detectedMagicType = MAGIC_BYTES['MZ'];
+        if (SAFE_EXTS.has(ext) || doubleExtMatch) result.isSpoofed = true;
+      } else if (bytes[0] === 0x7F && bytes[1] === 0x45 && bytes[2] === 0x4C && bytes[3] === 0x46) { // ELF
+        result.detectedMagicType = MAGIC_BYTES['ELF'];
+        if (SAFE_EXTS.has(ext) || doubleExtMatch) result.isSpoofed = true;
+      } else if (
+        (bytes[0] === 0xCF && bytes[1] === 0xFA && bytes[2] === 0xED && bytes[3] === 0xFE) || // Mach-O 32-bit
+        (bytes[0] === 0xFE && bytes[1] === 0xED && bytes[2] === 0xFA && bytes[3] === 0xCF) || // Mach-O 64-bit
+        (bytes[0] === 0xCA && bytes[1] === 0xFE && bytes[2] === 0xBA && bytes[3] === 0xBE)    // Mach-O universal
+      ) {
+        result.detectedMagicType = MAGIC_BYTES['MACH-O'];
+        if (SAFE_EXTS.has(ext) || doubleExtMatch) result.isSpoofed = true;
+      } else if (bytes[0] === 0x23 && bytes[1] === 0x21) { // #!
+        result.detectedMagicType = MAGIC_BYTES['#!'];
+        if (SAFE_EXTS.has(ext) || doubleExtMatch) result.isSpoofed = true;
+      }
+    } catch (e) {
+      console.warn('Magic bytes scan failed:', e);
+    }
+
+    // Compute SHA-256 for files under 250 MB
+    const MAX_HASH_SIZE = 250 * 1024 * 1024;
+    if (file.size <= MAX_HASH_SIZE) {
+      try {
+        const buffer = await file.arrayBuffer();
+        const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+        result.sha256 = Array.from(new Uint8Array(hashBuffer))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      } catch (e) {
+        console.warn('SHA-256 hash failed:', e);
+      }
+    }
+
+    return result;
+  }
+
   /* ─────────────────────────── state ─────────────────────────── */
   const state = {
     username: 'Anonymous',
@@ -610,6 +734,8 @@
     pendingOffer: null,
     peerName: '',
     lastFocus: null,
+    isFlagged: false,        // local user flagged status
+    peerFlagged: false,      // remote peer flagged status
     rtcConfig: { iceServers: DEFAULT_ICE_SERVERS, relayConfigured: false },
     rtcConfigPromise: null,
     rtcConfigLoaded: false,
@@ -892,7 +1018,8 @@
   function openSignaling(code, attempt = 0) {
     closeSignaling();
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${location.host}/ws?room=${encodeURIComponent(code)}&name=${encodeURIComponent(state.username)}`;
+    const fp = getDeviceFingerprint();
+    const url = `${proto}//${location.host}/ws?room=${encodeURIComponent(code)}&name=${encodeURIComponent(state.username)}&fp=${encodeURIComponent(fp)}`;
     const ws = new WebSocket(url);
     state.ws = ws;
     state.reconnectAttempts = attempt;
@@ -940,6 +1067,8 @@
     switch (message.type) {
       case 'PEER_JOINED':
         if (state.pc) return;           // already paired
+        state.peerFlagged = message.isFlagged === true;
+        if (state.peerFlagged) showFlaggedWarning();
         setPeerIdentity(message.peerName);
         log(`${message.peerName || 'A peer'} joined`);
         startOffer();
@@ -970,9 +1099,60 @@
       case 'ERROR':
         toast(message.message || 'Server error.', 'error');
         break;
+      case 'FLAGGED':
+        // Server says the remote peer is flagged
+        state.peerFlagged = true;
+        showFlaggedWarning();
+        setPeerIdentity(message.name || FLAGGED_NAME);
+        toast('⚠️ The other peer has been flagged by the community.', 'error');
+        break;
+      case 'BANNED':
+        // Server says we are banned
+        state.isFlagged = true;
+        lockUsernameInput();
+        showBannedOverlay(message.reason || 'Multiple malware or spoofing reports');
+        closeSignaling();
+        resetPeer();
+        break;
       default:
         break;
     }
+  }
+
+  function showFlaggedWarning() {
+    // Add a prominent red warning badge in the header
+    if ($('flaggedBadge')) return; // already shown
+    const badge = document.createElement('span');
+    badge.id = 'flaggedBadge';
+    badge.className = 'rise inline-flex items-center gap-2 rounded-full border-2 border-rose-500/60 bg-rose-500/15 px-3 py-1.5 text-[11px] font-bold text-rose-200 animate-pulse';
+    badge.innerHTML = '🚨 <span>FLAGGED: LIKELYHACKER</span>';
+    const headerRight = $('installBtn').parentElement;
+    headerRight.insertBefore(badge, $('installBtn'));
+  }
+
+  function lockUsernameInput() {
+    const usernameInput = $('username');
+    usernameInput.disabled = true;
+    usernameInput.value = FLAGGED_NAME;
+    usernameInput.className += ' opacity-50 cursor-not-allowed bg-rose-500/10 border-rose-500/30';
+    // Also update avatar badge
+    $('avatarBadge').textContent = '⚠';
+    $('avatarBadge').className = 'grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-rose-500 to-rose-600 text-[10px] font-bold text-white';
+  }
+
+  function showBannedOverlay(reason) {
+    const overlay = document.createElement('div');
+    overlay.className = 'fixed inset-0 z-50 flex items-center justify-center bg-[#050615]/95 p-4';
+    overlay.innerHTML = `
+      <div class="panel panel-hi bracket w-full max-w-md p-6 text-center">
+        <div class="text-4xl mb-3">🚫</div>
+        <h2 class="font-display text-xl font-bold text-rose-300 mb-2">Connection Blocked</h2>
+        <p class="text-slate-300 mb-4">${reason}</p>
+        <p class="text-slate-500 text-sm mb-6">Your device fingerprint has been banned due to multiple community reports.</p>
+        <button onclick="location.reload()" class="violet-btn px-6 py-3 font-display font-bold">Reload Page</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
   }
 
   function showRoomFull() {
@@ -1412,13 +1592,22 @@
   }
 
   /* ─────────────────────────── file transfer ─────────────────────────── */
-  function queueFile(file) {
+  async function queueFile(file) {
     if (!file) return;
     if (!requireOpenChannel()) return;
     if (state.transfer.active) {
       toast('A transfer is already running.', 'warn');
       return;
     }
+
+    // Malware Shield: scan file before sending
+    const threatInfo = await scanFileForThreats(file);
+    if (threatInfo.isSpoofed) {
+      toast(`🚨 SPOOFED FILE DETECTED: ${file.name} — ${threatInfo.detectedMagicType} masquerading as safe file`, 'error');
+    } else if (threatInfo.isDangerousExt) {
+      toast(`⚠️ Executable file detected: ${file.name}`, 'warn');
+    }
+
     const t = state.transfer;
     t.active = true;
     t.mode = 'sending';
@@ -1442,6 +1631,12 @@
       deviceInfo: deviceInfo(),
       fingerprint: state.fingerprint,
       networkType: state.netType,
+      // Malware Shield fields
+      sha256: threatInfo.sha256,
+      isDangerousExt: threatInfo.isDangerousExt,
+      isSpoofed: threatInfo.isSpoofed,
+      detectedMagicType: threatInfo.detectedMagicType,
+      isFlagged: state.isFlagged,
     });
     setStatus('Waiting for receiver to accept the package…', 'wait');
     log(`Offered ${file.name} (${humanSize(file.size)})`, true);
@@ -1533,12 +1728,92 @@
       paintFingerprint();
     }
     setNetworkType(state.netType);
+
+    // Malware Shield: Update warning banner based on threat info
+    updateOfferWarningBanner(message);
+
+    // Malware Shield: Update SHA-256 + VirusTotal link
+    updateOfferHashRow(message);
+
+    // Malware Shield: Show/hide Report Hacker button
+    const reportBtn = $('reportHackerBtn');
+    if (message.isSpoofed || message.isFlagged || message.isDangerousExt) {
+      reportBtn.classList.remove('hidden');
+      reportBtn.classList.add('flex');
+    } else {
+      reportBtn.classList.add('hidden');
+      reportBtn.classList.remove('flex');
+    }
+
     const modal = $('offerModal');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     state.lastFocus = document.activeElement;
     $('acceptBtn').focus();
     log(`Incoming offer: ${message.fileName}`, true);
+  }
+
+  function updateOfferWarningBanner(message) {
+    const banner = $('offerWarningBanner');
+    if (!banner) return;
+
+    let html = '';
+    let show = false;
+
+    if (message.isFlagged || message.isSpoofed) {
+      // CRITICAL: Spoofed executable or LikelyHacker
+      html = `
+        <div class="rise rounded-xl border-2 border-rose-500/60 bg-rose-500/15 p-4 animate-pulse">
+          <div class="flex items-center gap-3">
+            <span class="text-2xl">🚨</span>
+            <div>
+              <p class="font-display text-sm font-bold text-rose-200">CRITICAL WARNING</p>
+              <p class="text-xs text-rose-300 mt-0.5">
+                ${message.isSpoofed
+                  ? `SPOOFED EXECUTABLE — ${message.detectedMagicType || 'Unknown'} masquerading as safe file`
+                  : 'LIKELYHACKER — DO NOT ACCEPT'}
+              </p>
+            </div>
+          </div>
+        </div>`;
+      show = true;
+    } else if (message.isDangerousExt) {
+      // WARNING: Executable file (not spoofed)
+      html = `
+        <div class="rise rounded-xl border-2 border-amber-500/60 bg-amber-500/15 p-4">
+          <div class="flex items-center gap-3">
+            <span class="text-2xl">⚠️</span>
+            <div>
+              <p class="font-display text-sm font-bold text-amber-200">Executable File Detected</p>
+              <p class="text-xs text-amber-300 mt-0.5">Only collect if you trust this sender completely.</p>
+            </div>
+          </div>
+        </div>`;
+      show = true;
+    }
+
+    if (show) {
+      banner.innerHTML = html;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+    }
+  }
+
+  function updateOfferHashRow(message) {
+    const hashRow = $('offerHashRow');
+    const hashEl = $('offerHash');
+    const vtLink = $('offerVirusTotalLink');
+    if (!hashRow || !hashEl || !vtLink) return;
+
+    if (message.sha256) {
+      hashEl.textContent = message.sha256;
+      vtLink.href = `https://www.virustotal.com/gui/file/${message.sha256}`;
+      hashRow.classList.remove('hidden');
+    } else {
+      hashRow.classList.add('hidden');
+    }
   }
 
   async function acceptOffer() {
@@ -1585,6 +1860,18 @@
     sendData({ type: 'TRANSFER_DECLINED', name: state.username });
     toast('Package declined.', 'info');
     log('Declined the incoming package', true);
+  }
+
+  function reportHacker() {
+    const offer = state.pendingOffer;
+    if (!offer) return;
+    hideOfferModal();
+    // Send REPORT_PEER to server with isSpoof flag
+    sendData({ type: 'REPORT_PEER', isSpoof: Boolean(offer.isSpoofed) });
+    // Also decline the transfer locally
+    sendData({ type: 'TRANSFER_DECLINED', name: state.username });
+    toast('Sender reported to security shield.', 'ok');
+    log('Reported peer for malware/spoofing', true);
   }
 
   function hideOfferModal() {
@@ -1885,6 +2172,8 @@
     state.relayError = '';
     state.routeType = null;
     state.peerName = '';
+    state.peerFlagged = false;
+    state.isFlagged = false; // only reset local flag on full room exit
     state.iceErrorKeys.clear();
     state.fingerprint = '';
     state.netType = 'unknown';
@@ -1897,6 +2186,18 @@
     $('chatPeerName').textContent = 'Waiting for a peer…';
     $('chatPeerStatus').textContent = 'Share the room code to connect';
     $('chatPeerAvatar').textContent = '?';
+    // Remove flagged warning badge if present
+    const badge = $('flaggedBadge');
+    if (badge) badge.remove();
+    // Re-enable username input if it was locked
+    const usernameInput = $('username');
+    if (usernameInput.disabled) {
+      usernameInput.disabled = false;
+      usernameInput.className = usernameInput.className
+        .replace('opacity-50 cursor-not-allowed bg-rose-500/10 border-rose-500/30', '');
+    }
+    $('avatarBadge').textContent = state.username.slice(0, 2).toUpperCase();
+    $('avatarBadge').className = 'grid h-7 w-7 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 text-[10px] font-bold text-white';
   }
 
   /* ─────────────────────────── PWA ─────────────────────────── */
@@ -2051,6 +2352,7 @@
     });
     $('acceptBtn').addEventListener('click', acceptOffer);
     $('declineBtn').addEventListener('click', declineOffer);
+    $('reportHackerBtn').addEventListener('click', reportHacker);
     $('offerModal').addEventListener('click', (event) => {
       if (event.target === $('offerModal')) declineOffer();
     });
