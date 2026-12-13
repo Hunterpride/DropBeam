@@ -1,10 +1,18 @@
 # DropBeam
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=Hunterpride/DropBeam)
+
+**Live:** https://dropbeam-j5z7.onrender.com
+
 Peer-to-peer encrypted file and clipboard transfer. Rust (axum + WebSockets) runs the
 signaling server and serves one single-page app; the actual payloads travel browser-to-browser
 over an encrypted `RTCDataChannel` and never touch the server.
 
 Installable as a **PWA** and packaged for **zero-cost Docker deploys** (Render / Koyeb / Fly).
+
+Deployed on Render's free tier via the `render.yaml` Blueprint — Docker runtime, `/healthz`
+health check, auto-deploy on every push to `main`. The free instance sleeps when idle, so the
+first request after a pause can take ~30 s to wake.
 
 ```
 DropBeam/

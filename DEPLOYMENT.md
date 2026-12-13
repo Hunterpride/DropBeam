@@ -2,6 +2,16 @@
 
 Everything below is zero-cost: no database, no API key, no paid tier.
 
+## 0. Live deployment
+
+| | |
+|---|---|
+| URL | https://dropbeam-j5z7.onrender.com |
+| Health | `GET https://dropbeam-j5z7.onrender.com/healthz` → `{"ok":true,...}` |
+| Render service | `dropbeam` (`srv-dcf8q70473hc739r7lb0`) — Docker, free, region `oregon` |
+| Blueprint | `exs-dcf8pqivcj2c73ce5640` — auto-deploys on every commit to `main` |
+| Repository | https://github.com/Hunterpride/DropBeam |
+
 ## 1. Push to GitHub
 
 ```bash
