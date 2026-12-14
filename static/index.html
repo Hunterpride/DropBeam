@@ -650,14 +650,14 @@
   /* ─────────────────────────── malware shield ─────────────────────────── */
   async function scanFileForThreats(file) {
     const result = {
-      sha256: null,
+      sha256: null, // computed in background, sent via TRANSFER_HASH_UPDATE
       isDangerousExt: false,
       isSpoofed: false,
       detectedMagicType: null,
       isFlagged: false, // will be set by server via PEER_JOINED/FLAGGED
     };
 
-    // Check dangerous extension
+    // Check dangerous extension (sync, instant)
     const ext = '.' + file.name.split('.').pop()?.toLowerCase() || '';
     result.isDangerousExt = DANGEROUS_EXTS.has(ext);
 
@@ -669,12 +669,10 @@
       result.detectedMagicType = 'Double Extension';
     }
 
-    // Read first 8 bytes for magic bytes detection
+    // Read first 8 bytes for magic bytes detection (sync-ish, very fast)
     try {
       const header = await file.slice(0, 8).arrayBuffer();
       const bytes = new Uint8Array(header);
-      const hex = Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join(' ').toUpperCase();
-      const ascii = String.fromCharCode(...bytes.filter((b) => b >= 32 && b <= 126));
 
       // Check magic bytes
       if (bytes[0] === 0x4D && bytes[1] === 0x5A) { // MZ
@@ -698,21 +696,28 @@
       console.warn('Magic bytes scan failed:', e);
     }
 
-    // Compute SHA-256 for files under 250 MB
+    // Compute SHA-256 in BACKGROUND (non-blocking) for files ≤ 250 MB
     const MAX_HASH_SIZE = 250 * 1024 * 1024;
     if (file.size <= MAX_HASH_SIZE) {
-      try {
-        const buffer = await file.arrayBuffer();
-        const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
-        result.sha256 = Array.from(new Uint8Array(hashBuffer))
-          .map((b) => b.toString(16).padStart(2, '0'))
-          .join('');
-      } catch (e) {
-        console.warn('SHA-256 hash failed:', e);
-      }
+      // Fire-and-forget: compute hash and send update via data channel
+      computeHashAndNotify(file);
     }
 
     return result;
+  }
+
+  function computeHashAndNotify(file) {
+    crypto.subtle.digest('SHA-256', file.arrayBuffer())
+      .then(hashBuffer => {
+        const sha256 = Array.from(new Uint8Array(hashBuffer))
+          .map(b => b.toString(16).padStart(2, '0'))
+          .join('');
+        // Send hash update to receiver via data channel
+        if (state.dc && state.dc.readyState === 'open') {
+          sendData({ type: 'TRANSFER_HASH_UPDATE', fileName: file.name, sha256 });
+        }
+      })
+      .catch(e => console.warn('SHA-256 background hash failed:', e));
   }
 
   /* ─────────────────────────── state ─────────────────────────── */
@@ -1180,7 +1185,7 @@
     }).filter(Boolean);
   }
 
-  /* Fetch TURN before signaling. A 4 s cap keeps a dead config endpoint from
+  /* Fetch TURN before signaling. A 2 s cap keeps a dead config endpoint from
      trapping the room in "connecting"; direct P2P remains the fallback. */
   async function ensureRtcConfig() {
     if (state.rtcConfigLoaded) return state.rtcConfig;
@@ -1188,7 +1193,7 @@
 
     state.rtcConfigPromise = (async () => {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4000);
+      const timeout = setTimeout(() => controller.abort(), 2000);
       try {
         const response = await fetch('/rtc-config', { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error(`rtc-config HTTP ${response.status}`);
@@ -1432,7 +1437,7 @@
     }
     setStatus(`Network route failed — retry ${attempt}/${MAX_ICE_RESTART_ATTEMPTS}…`, 'error');
 
-    const delay = Math.min(1500 * (2 ** (attempt - 1)), 8000);
+    const delay = Math.min(800 * (2 ** (attempt - 1)), 8000);
     state.iceRestartTimer = setTimeout(() => {
       state.iceRestartTimer = null;
       if (state.pc !== pc) return;
@@ -1582,6 +1587,7 @@
         case 'TRANSFER_ACCEPTED': onTransferAccepted(message); break;
         case 'TRANSFER_DECLINED': onTransferDeclined(message); break;
         case 'TRANSFER_COMPLETE': onTransferComplete(message); break;
+        case 'TRANSFER_HASH_UPDATE': onTransferHashUpdate(message); break;
         case 'CLIPBOARD_TEXT': onClipboardText(message); break;
         default: break;
       }
@@ -1903,6 +1909,17 @@
 
   function onTransferComplete() {
     if (state.transfer.mode === 'receiving') finalizeIncoming();
+  }
+
+  function onTransferHashUpdate(message) {
+    if (!message.sha256 || !message.fileName) return;
+    // Update the offer modal if it's showing this file
+    if (state.pendingOffer && state.pendingOffer.fileName === message.fileName) {
+      state.pendingOffer.sha256 = message.sha256;
+      updateOfferHashRow(state.pendingOffer);
+    }
+    // Update the VirusTotal link in activity log if present
+    log(`SHA-256 received for ${message.fileName}: ${message.sha256.slice(0, 16)}…`);
   }
 
   async function finalizeIncoming() {
