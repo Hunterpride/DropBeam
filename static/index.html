@@ -648,12 +648,81 @@
   }
 
   /* ─────────────────────────── malware shield ─────────────────────────── */
+  const MAGIC_SIGNATURES = {
+    // Executable formats
+    'MZ': { bytes: [0x4D, 0x5A], name: 'Windows PE (EXE/DLL)' },
+    'ELF': { bytes: [0x7F, 0x45, 0x4C, 0x46], name: 'Linux ELF' },
+    'MACH-O-32': { bytes: [0xCF, 0xFA, 0xED, 0xFE], name: 'macOS Mach-O 32-bit' },
+    'MACH-O-64': { bytes: [0xFE, 0xED, 0xFA, 0xCF], name: 'macOS Mach-O 64-bit' },
+    'MACH-O-FAT': { bytes: [0xCA, 0xFE, 0xBA, 0xBE], name: 'macOS Universal Binary' },
+    'SHEBANG': { bytes: [0x23, 0x21], name: 'Shell Script (#!)' },
+    // Archive formats (often used to hide executables)
+    'ZIP': { bytes: [0x50, 0x4B, 0x03, 0x04], name: 'ZIP Archive' },
+    'ZIP-EMPTY': { bytes: [0x50, 0x4B, 0x05, 0x06], name: 'ZIP Archive (empty)' },
+    'ZIP-SPANNED': { bytes: [0x50, 0x4B, 0x07, 0x08], name: 'ZIP Spanned' },
+    'RAR': { bytes: [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00], name: 'RAR Archive' },
+    'RAR5': { bytes: [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00], name: 'RAR5 Archive' },
+    '7Z': { bytes: [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C], name: '7-Zip Archive' },
+    'GZIP': { bytes: [0x1F, 0x8B, 0x08], name: 'GZIP Archive' },
+    'BZIP2': { bytes: [0x42, 0x5A, 0x68], name: 'BZIP2 Archive' },
+    'XZ': { bytes: [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00], name: 'XZ Archive' },
+    // Document formats
+    'PDF': { bytes: [0x25, 0x50, 0x44, 0x46], name: 'PDF Document' },
+    'DOC': { bytes: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1], name: 'MS Office (OLE)' },
+    'RTF': { bytes: [0x7B, 0x5C, 0x72, 0x74, 0x66], name: 'RTF Document' },
+    // Image formats
+    'PNG': { bytes: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], name: 'PNG Image' },
+    'JPEG': { bytes: [0xFF, 0xD8, 0xFF], name: 'JPEG Image' },
+    'GIF': { bytes: [0x47, 0x49, 0x46, 0x38], name: 'GIF Image' },
+    'WEBP': { bytes: [0x52, 0x49, 0x46, 0x46], name: 'WebP Image (RIFF)', offset: 8, check: [0x57, 0x45, 0x42, 0x50] },
+    'BMP': { bytes: [0x42, 0x4D], name: 'BMP Image' },
+    'ICO': { bytes: [0x00, 0x00, 0x01, 0x00], name: 'ICO Icon' },
+    // Media formats
+    'MP4': { bytes: [0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70], name: 'MP4 Video' },
+    'AVI': { bytes: [0x52, 0x49, 0x46, 0x46], name: 'AVI Video (RIFF)', offset: 8, check: [0x41, 0x56, 0x49, 0x20] },
+    'MP3': { bytes: [0x49, 0x44, 0x33], name: 'MP3 Audio (ID3)' },
+    'MP3-NO-ID3': { bytes: [0xFF, 0xFB], name: 'MP3 Audio' },
+    'WAV': { bytes: [0x52, 0x49, 0x46, 0x46], name: 'WAV Audio (RIFF)', offset: 8, check: [0x57, 0x41, 0x56, 0x45] },
+    'FLAC': { bytes: [0x66, 0x4C, 0x61, 0x43], name: 'FLAC Audio' },
+    'OGG': { bytes: [0x4F, 0x67, 0x67, 0x53], name: 'OGG Audio/Video' },
+    // Other
+    'CLASS': { bytes: [0xCA, 0xFE, 0xBA, 0xBE], name: 'Java Class' },
+    'DEX': { bytes: [0x64, 0x65, 0x78, 0x0A, 0x30, 0x33, 0x35, 0x00], name: 'Android DEX' },
+    'APK': { bytes: [0x50, 0x4B, 0x03, 0x04], name: 'APK (ZIP-based)', offset: 30, check: [0x61, 0x6E, 0x64, 0x72, 0x6F, 0x69, 0x64] },
+  };
+
+  const EXECUTABLE_SIGS = new Set(['MZ', 'ELF', 'MACH-O-32', 'MACH-O-64', 'MACH-O-FAT', 'SHEBANG', 'CLASS', 'DEX', 'APK']);
+  const ARCHIVE_SIGS = new Set(['ZIP', 'ZIP-EMPTY', 'ZIP-SPANNED', 'RAR', 'RAR5', '7Z', 'GZIP', 'BZIP2', 'XZ']);
+  const DOCUMENT_SIGS = new Set(['PDF', 'DOC', 'RTF']);
+  const IMAGE_SIGS = new Set(['PNG', 'JPEG', 'GIF', 'WEBP', 'BMP', 'ICO']);
+  const MEDIA_SIGS = new Set(['MP4', 'AVI', 'MP3', 'MP3-NO-ID3', 'WAV', 'FLAC', 'OGG']);
+
+  function detectFileType(bytes) {
+    for (const [sig, info] of Object.entries(MAGIC_SIGNATURES)) {
+      const checkBytes = info.bytes;
+      const offset = info.offset || 0;
+      const extraCheck = info.check;
+      let match = true;
+      for (let i = 0; i < checkBytes.length; i++) {
+        if (bytes[offset + i] !== checkBytes[i]) { match = false; break; }
+      }
+      if (match && extraCheck) {
+        for (let i = 0; i < extraCheck.length; i++) {
+          if (bytes[offset + checkBytes.length + i] !== extraCheck[i]) { match = false; break; }
+        }
+      }
+      if (match) return { sig, ...info };
+    }
+    return null;
+  }
+
   async function scanFileForThreats(file) {
     const result = {
       sha256: null, // computed in background, sent via TRANSFER_HASH_UPDATE
       isDangerousExt: false,
       isSpoofed: false,
       detectedMagicType: null,
+      detectedFileType: null,
       isFlagged: false, // will be set by server via PEER_JOINED/FLAGGED
     };
 
@@ -669,28 +738,24 @@
       result.detectedMagicType = 'Double Extension';
     }
 
-    // Read first 8 bytes for magic bytes detection (sync-ish, very fast)
+    // Read first 32 bytes for comprehensive magic bytes detection
     try {
-      const header = await file.slice(0, 8).arrayBuffer();
+      const header = await file.slice(0, 32).arrayBuffer();
       const bytes = new Uint8Array(header);
-
-      // Check magic bytes
-      if (bytes[0] === 0x4D && bytes[1] === 0x5A) { // MZ
-        result.detectedMagicType = MAGIC_BYTES['MZ'];
-        if (SAFE_EXTS.has(ext) || doubleExtMatch) result.isSpoofed = true;
-      } else if (bytes[0] === 0x7F && bytes[1] === 0x45 && bytes[2] === 0x4C && bytes[3] === 0x46) { // ELF
-        result.detectedMagicType = MAGIC_BYTES['ELF'];
-        if (SAFE_EXTS.has(ext) || doubleExtMatch) result.isSpoofed = true;
-      } else if (
-        (bytes[0] === 0xCF && bytes[1] === 0xFA && bytes[2] === 0xED && bytes[3] === 0xFE) || // Mach-O 32-bit
-        (bytes[0] === 0xFE && bytes[1] === 0xED && bytes[2] === 0xFA && bytes[3] === 0xCF) || // Mach-O 64-bit
-        (bytes[0] === 0xCA && bytes[1] === 0xFE && bytes[2] === 0xBA && bytes[3] === 0xBE)    // Mach-O universal
-      ) {
-        result.detectedMagicType = MAGIC_BYTES['MACH-O'];
-        if (SAFE_EXTS.has(ext) || doubleExtMatch) result.isSpoofed = true;
-      } else if (bytes[0] === 0x23 && bytes[1] === 0x21) { // #!
-        result.detectedMagicType = MAGIC_BYTES['#!'];
-        if (SAFE_EXTS.has(ext) || doubleExtMatch) result.isSpoofed = true;
+      const detected = detectFileType(bytes);
+      
+      if (detected) {
+        result.detectedMagicType = detected.name;
+        result.detectedFileType = detected.sig;
+        
+        // Spoofing: executable/archive masquerading as safe file type
+        const claimedSafe = SAFE_EXTS.has(ext) || IMAGE_SIGS.has(detected.sig) || DOCUMENT_SIGS.has(detected.sig) || MEDIA_SIGS.has(detected.sig);
+        const actuallyDangerous = EXECUTABLE_SIGS.has(detected.sig) || ARCHIVE_SIGS.has(detected.sig);
+        
+        if (claimedSafe && actuallyDangerous) {
+          result.isSpoofed = true;
+        }
+        // Double extension already caught above
       }
     } catch (e) {
       console.warn('Magic bytes scan failed:', e);
@@ -699,7 +764,6 @@
     // Compute SHA-256 in BACKGROUND (non-blocking) for files ≤ 250 MB
     const MAX_HASH_SIZE = 250 * 1024 * 1024;
     if (file.size <= MAX_HASH_SIZE) {
-      // Fire-and-forget: compute hash and send update via data channel
       computeHashAndNotify(file);
     }
 
@@ -707,17 +771,51 @@
   }
 
   function computeHashAndNotify(file) {
-    crypto.subtle.digest('SHA-256', file.arrayBuffer())
-      .then(hashBuffer => {
-        const sha256 = Array.from(new Uint8Array(hashBuffer))
-          .map(b => b.toString(16).padStart(2, '0'))
-          .join('');
-        // Send hash update to receiver via data channel
-        if (state.dc && state.dc.readyState === 'open') {
-          sendData({ type: 'TRANSFER_HASH_UPDATE', fileName: file.name, sha256 });
+    // SubtleCrypto doesn't support true streaming hash; we load the file in chunks
+    // to avoid blocking the main thread, but ultimately need the full buffer for digest().
+    // For very large files (>500MB), we skip hashing to avoid memory pressure.
+    const MAX_HASH_SIZE = 500 * 1024 * 1024; // 500 MB
+    if (file.size > MAX_HASH_SIZE) {
+      console.log('File too large for SHA-256, skipping hash:', file.name);
+      return;
+    }
+    
+    // Read in 10 MB chunks to avoid blocking, then combine
+    const CHUNK_SIZE = 10 * 1024 * 1024;
+    const chunks = [];
+    let offset = 0;
+    
+    const readNext = () => {
+      if (offset >= file.size) {
+        const combined = new Uint8Array(file.size);
+        let pos = 0;
+        for (const chunk of chunks) {
+          combined.set(chunk, pos);
+          pos += chunk.length;
         }
-      })
-      .catch(e => console.warn('SHA-256 background hash failed:', e));
+        return crypto.subtle.digest('SHA-256', combined)
+          .then(hashBuffer => sendHashUpdate(file.name, hashBuffer))
+          .catch(e => console.warn('SHA-256 background hash failed:', e));
+      }
+      const end = Math.min(offset + CHUNK_SIZE, file.size);
+      return file.slice(offset, end).arrayBuffer()
+        .then(buf => {
+          chunks.push(new Uint8Array(buf));
+          offset = end;
+          return readNext();
+        });
+    };
+    
+    readNext();
+  }
+
+  function sendHashUpdate(fileName, hashBuffer) {
+    const sha256 = Array.from(new Uint8Array(hashBuffer))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('');
+    if (state.dc && state.dc.readyState === 'open') {
+      sendData({ type: 'TRANSFER_HASH_UPDATE', fileName, sha256 });
+    }
   }
 
   /* ─────────────────────────── state ─────────────────────────── */
@@ -1046,7 +1144,10 @@
       if (state.ws !== ws) return;
       state.ws = null;
       if (state.room === code && attempt < MAX_RECONNECT_ATTEMPTS) {
-        const delay = Math.min(1000 * 2 ** attempt, 8000);
+        // Exponential backoff with jitter (±25%) to avoid thundering herd
+        const baseDelay = Math.min(1000 * 2 ** attempt, 8000);
+        const jitter = baseDelay * 0.25 * (Math.random() * 2 - 1); // ±25%
+        const delay = Math.floor(baseDelay + jitter);
         showWakeIndicator(`Waking up signaling server… (attempt ${attempt + 2})`);
         setStatus('Reconnecting…', 'wait');
         state.reconnectTimer = setTimeout(() => openSignaling(code, attempt + 1), delay);
@@ -1185,11 +1286,39 @@
     }).filter(Boolean);
   }
 
+  const ICE_CONFIG_CACHE_KEY = 'dropbeam_ice_config_v1';
+  const ICE_CONFIG_TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+  function getCachedIceConfig() {
+    try {
+      const cached = localStorage.getItem(ICE_CONFIG_CACHE_KEY);
+      if (!cached) return null;
+      const { config, timestamp } = JSON.parse(cached);
+      if (Date.now() - timestamp > ICE_CONFIG_TTL_MS) return null;
+      return config;
+    } catch { return null; }
+  }
+
+  function setCachedIceConfig(config) {
+    try {
+      localStorage.setItem(ICE_CONFIG_CACHE_KEY, JSON.stringify({ config, timestamp: Date.now() }));
+    } catch { /* ignore quota errors */ }
+  }
+
   /* Fetch TURN before signaling. A 2 s cap keeps a dead config endpoint from
-     trapping the room in "connecting"; direct P2P remains the fallback. */
+     trapping the room in "connecting"; direct P2P remains the fallback.
+     Caches config in localStorage for 10 min to avoid repeated fetches. */
   async function ensureRtcConfig() {
     if (state.rtcConfigLoaded) return state.rtcConfig;
     if (state.rtcConfigPromise) return state.rtcConfigPromise;
+
+    // Check cache first (instant, no network)
+    const cached = getCachedIceConfig();
+    if (cached) {
+      state.rtcConfig = cached;
+      state.rtcConfigLoaded = true;
+      return state.rtcConfig;
+    }
 
     state.rtcConfigPromise = (async () => {
       const controller = new AbortController();
@@ -1206,6 +1335,7 @@
             || iceServers.some((server) => server.urls.some((url) => /^turns?:/i.test(url))),
         };
         state.rtcConfigLoaded = true;
+        setCachedIceConfig(state.rtcConfig); // cache for next room join
       } catch (err) {
         console.warn('DropBeam is using its STUN-only fallback:', err.message);
         state.rtcConfig = { iceServers: DEFAULT_ICE_SERVERS, relayConfigured: false };
@@ -1437,7 +1567,10 @@
     }
     setStatus(`Network route failed — retry ${attempt}/${MAX_ICE_RESTART_ATTEMPTS}…`, 'error');
 
-    const delay = Math.min(800 * (2 ** (attempt - 1)), 8000);
+    // Exponential backoff with jitter (±20%)
+    const baseDelay = Math.min(800 * (2 ** (attempt - 1)), 8000);
+    const jitter = baseDelay * 0.20 * (Math.random() * 2 - 1);
+    const delay = Math.floor(baseDelay + jitter);
     state.iceRestartTimer = setTimeout(() => {
       state.iceRestartTimer = null;
       if (state.pc !== pc) return;
